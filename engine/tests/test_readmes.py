@@ -85,7 +85,8 @@ class ReadmePairTest(unittest.TestCase):
                 self.assertIn("docs/release-workflow.md", links(path))
                 self.assertNotRegex(text, r"\*\*\d+ (?:tests|项测试)")
         workflow = (ROOT / "docs/release-workflow.md").read_text(encoding="utf-8")
-        self.assertIn("python -m unittest discover -s engine/tests -q", workflow)
+        self.assertRegex(workflow, r"\bpython3? -m unittest discover -s engine/tests -q\b")
+        self.assertIn("cargo test --locked", workflow)
         self.assertIn("flutter test --no-pub", workflow)
         self.assertIn("python tools/verify_release.py", workflow)
 
