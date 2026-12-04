@@ -13,26 +13,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  backend:
-    runs-on: ubuntu-22.04
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ['3.9', '3.14']
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python }}
-      - name: Isolated standard-library regressions
-        env:
-          PYTHONPATH: ${{ github.workspace }}/engine
-          PYTHONDONTWRITEBYTECODE: '1'
-        run: |
-          python -m unittest discover -s engine/tests -q
-          python -m compileall -q engine/nvfku tools
-          git diff --check
-
   flutter-and-packages:
     runs-on: ubuntu-22.04
     env:
@@ -40,9 +20,6 @@ jobs:
       PUB_CACHE: ${{ github.workspace }}/.pub-cache
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
       - name: Linux build and artifact inspection dependencies
         run: |
           sudo apt-get update
@@ -53,13 +30,16 @@ jobs:
           channel: stable
           cache: true
       - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
       - name: Rust backend regressions and release build
         working-directory: engine-rs
-        env:
-          NVFKU_TEST_REFERENCE_PYTHON: python3
         run: |
+          cargo fmt --check
           cargo test --locked
+          cargo clippy --locked --all-targets -- -D warnings
           cargo build --locked --release
+          git diff --check
       - name: Flutter regressions, analysis and release build
         working-directory: app
         run: |
@@ -67,12 +47,22 @@ jobs:
           flutter test --no-pub --reporter expanded
           flutter analyze --no-pub
           flutter build linux --release --no-pub
+      - name: Verify user-local desktop registration
+        run: |
+          export XDG_DATA_HOME="$RUNNER_TEMP/nvfku desktop check"
+          tool=engine-rs/target/release/release
+          "$tool" desktop
+          desktop-file-validate "$XDG_DATA_HOME/applications/nvfku-swapper.desktop"
+          "$tool" desktop --check
+          "$tool" desktop --uninstall
+          test ! -e "$XDG_DATA_HOME/applications/nvfku-swapper.desktop"
+          test ! -e "$XDG_DATA_HOME/nvfku-swapper/run.sh"
       - name: Build model-free portable and Debian candidates
         run: |
-          python tools/package.py --format tar --out dist/ci
-          python tools/package.py --format deb --out dist/ci
+          engine-rs/target/release/release pack --format tar --out dist/ci
+          engine-rs/target/release/release pack --format deb --out dist/ci
       - name: Verify source bytes, provenance, dependencies and isolated CLI
-        run: python tools/verify_release.py --out dist/ci --require-format tar --require-format deb
+        run: engine-rs/target/release/release verify --out dist/ci --require-format tar --require-format deb
       # These are CI artifacts, never a GitHub Release or an installation.
       # AppImage's external build tool and native/FUSE launch remain a separate
       # local gate documented in docs/release-workflow.md.

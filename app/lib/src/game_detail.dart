@@ -105,7 +105,7 @@ class _GameDetailViewState extends State<GameDetailView> {
     try {
       // One call, not one per route. Planning every route at once costs barely
       // more than planning the slowest single one — the expensive part is starting
-      // Python at all — so looping spawned processes for no gain.
+      // the backend at all — so looping spawned processes for no gain.
       final summaries = await widget.engine.plan(widget.game.appid);
       if (!mounted || request != _requestVersion) return;
       if (summaries.isEmpty) {

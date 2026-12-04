@@ -3,11 +3,10 @@ use serde_json::Value;
 use std::{
     fs, io,
     os::unix::fs::{symlink, PermissionsExt},
-    process::Command,
 };
 
 #[test]
-fn python_can_undo_rust_writes_including_links_and_created_directories() {
+fn version_one_writer_and_rollback_preserve_links_and_modes() {
     let root = tempfile::tempdir().unwrap();
     let state = root.path().join("state");
     let game = root.path().join("game");
@@ -49,35 +48,14 @@ fn python_can_undo_rust_writes_including_links_and_created_directories() {
     assert_eq!(fs::read(&new).unwrap(), b"created");
     assert_eq!(fs::read(&external).unwrap(), b"leave me alone");
 
-    if let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") {
-        let home = root.path().join("home");
-        fs::create_dir(&home).unwrap();
-        let result = Command::new(python)
-            .env("HOME", home)
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env(
-                "PYTHONPATH",
-                concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"),
-            )
-            .args(["-m", "nvfku", "--json", "--state-dir"])
-            .arg(&state)
-            .args(["rollback", &id])
-            .output()
-            .unwrap();
-        assert!(
-            result.status.success(),
-            "{}\n{}",
-            String::from_utf8_lossy(&result.stdout),
-            String::from_utf8_lossy(&result.stderr)
-        );
-        assert_eq!(fs::read(&config).unwrap(), b"original");
-        assert_eq!(
-            fs::metadata(config).unwrap().permissions().mode() & 0o777,
-            0o640
-        );
-        assert_eq!(fs::read_link(target).unwrap(), external);
-        assert!(!game.join("new").exists());
-    }
+    nvfku::journal::rollback(&state, &id, None).unwrap();
+    assert_eq!(fs::read(&config).unwrap(), b"original");
+    assert_eq!(
+        fs::metadata(config).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
+    assert_eq!(fs::read_link(target).unwrap(), external);
+    assert!(!game.join("new").exists());
 }
 
 #[test]

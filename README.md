@@ -30,15 +30,14 @@ constraints:
 
 ```
 engine-rs/              Rust CLI and runtime backend: discovery, plans, installs and rollback
-engine/                 legacy Python reference and isolated compatibility fixtures
+engine-rs/src/bin/release/  Linux packaging, verification and desktop registration
 app/                    Flutter desktop UI
 tools/env.sh            native CLI on PATH, Flutter SDK and project-local pub cache
-tools/install_desktop.py  a menu entry for a checkout, in the user XDG dirs
 ```
 
 ## Isolation
 
-The CLI and Flutter app run without Python. Python is used only by development tooling and compatibility tests. From the checkout root, with the Rust and Flutter toolchains installed:
+The CLI, desktop registration and Linux packaging tools are built with Cargo. From the checkout root, with the Rust and Flutter toolchains installed:
 
 ```sh
 source tools/env.sh
@@ -63,9 +62,9 @@ To put the app in the desktop application menu without installing anything
 system-wide:
 
 ```sh
-python3 tools/install_desktop.py            # writes into ~/.local/share
-python3 tools/install_desktop.py --check    # report, change nothing
-python3 tools/install_desktop.py --uninstall
+engine-rs/target/release/release desktop             # install in the user XDG data directory
+engine-rs/target/release/release desktop --check     # report, change nothing
+engine-rs/target/release/release desktop --uninstall
 ```
 
 The `.deb` ships its own menu entry, but that one points at `/usr/bin/nvfku-swapper`;
@@ -165,7 +164,7 @@ it occupies.
 
 ## Status
 
-Automated Python and Flutter regression suites cover isolated filesystem and UI behavior; see the [verification workflow](docs/release-workflow.md) for commands and release gates. The development Steam library was previously inspected (20 games, 9 runtimes filtered out); that is not a cross-distribution or real-game rendering certification.
+Automated Rust and Flutter regression suites cover isolated filesystem and UI behavior; see the [verification workflow](docs/release-workflow.md) for commands and release gates. The development Steam library was previously inspected (20 games, 9 runtimes filtered out); that is not a cross-distribution or real-game rendering certification.
 
 - Steam discovery across multiple libraries, Proton prefix and tool resolution
   (`CachyOS-10.1000-200` vs `11.0-100` are distinguished, and the launch options
@@ -283,7 +282,7 @@ lists them in full; the short version:
 | ReShade 6.8.0 | fetched from reshade.me at install time | BSD 3-Clause |
 | Flutter runtime | in a release archive | BSD 3-Clause |
 
-**Standard releases exclude the proprietary model.** Its tested digest and community source are documented, but verification does not confer redistribution rights. An optional private tar/AppImage build is separate from the public release workflow. See [model provenance and alternatives](docs/weights.md).
+**Standard releases exclude the proprietary model.** Its tested digest and community source are documented, but verification does not confer redistribution rights. See [model provenance and alternatives](docs/weights.md).
 
 The GPL-3.0 components are **separate programs**, fetched from their own release pages
 and placed beside a game as data. Nothing here links against them, and no GPL source
@@ -294,21 +293,16 @@ rather than invoked — this project's licence has to become GPL-3.0 too.
 ## Packaging
 
 ```bash
-flutter build linux --release      # in app/, once
-python3 tools/package.py           # all three formats into dist/
+(cd app && flutter build linux --release)
+engine-rs/target/release/release pack --format all --out dist/my-candidate
+engine-rs/target/release/release verify --out dist/my-candidate --require-format all
 ```
 
-| Format | Size | Model inside? |
-|---|---|---|
-| `.tar.gz` | 9.5 MiB | no |
-| `.deb` | 9.5 MiB | **never** |
-| `.AppImage` | 9.6 MiB | no |
+The three formats are `.tar.gz`, `.deb`, and `.AppImage`.
 
 Three formats and a checksum manifest. Candidate filenames include a unique build identity; existing artifacts are not silently overwritten. Source revision/dirty fingerprint and measured runtime constraints are recorded in each release manifest. See the [build and verification workflow](docs/release-workflow.md) for the maintained release gate and remaining manual checks.
 
-**None of them contains `nvngx_dlssnr.dll`.** It is 158 MiB, it is NVIDIA's, and
-nothing licenses its redistribution — so a package carrying it would be 119 MiB and
-not distributable. Every format fetches and verifies it on first use instead:
+**None of them contains `nvngx_dlssnr.dll`.** The engine can find and verify a local copy. To fetch the pinned model explicitly:
 
 ```bash
 nvfku model --mirror-sync
@@ -317,11 +311,7 @@ nvfku model --mirror-sync
 The tool says so at the moment it matters (`RELEASE.json` records it, and the plan
 offers the fetch as an action), rather than failing later with a missing-file error.
 
-`--with-model` is for private tar or AppImage builds only. It **refuses both `--format deb` and `--format all`** before producing any artifact. Direct Debian builder calls enforce the same rule.
-
-The `.deb` is assembled by `tools/package.py` directly — no `dpkg-deb`, which is not
-installable on this machine. A `.deb` is an `ar` archive of `debian-binary`,
-`control.tar.gz` and `data.tar.gz`, and all three are formats Python already writes.
+The Rust packager does not accept bundled models. It assembles the `.deb` directly; `dpkg-deb` is not required to build it.
 
 ### What is in each one
 

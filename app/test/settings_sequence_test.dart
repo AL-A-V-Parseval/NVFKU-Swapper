@@ -18,7 +18,6 @@ class ControlledSettingsEngine extends Engine {
 
   @override
   Future<Map<String, dynamic>> writeSettings({
-    String? pythonPath,
     String? steamRoot,
     String? downloadCache,
     String? proxyMode,

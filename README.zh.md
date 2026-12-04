@@ -29,15 +29,14 @@
 
 ```
 engine-rs/              Rust 命令行与运行时后端：游戏扫描、预览、安装和回滚
-engine/                 旧 Python 后端，仅作行为参考和隔离兼容性测试
+engine-rs/src/bin/release/  Linux 打包、产物验证和桌面入口注册
 app/                    Flutter 桌面界面
 tools/env.sh            将原生 CLI 加入 PATH，配置 Flutter SDK 和项目内 pub 缓存
-tools/install_desktop.py  为源码目录创建菜单入口，写入用户级 XDG 目录
 ```
 
 ## 隔离
 
-命令行和 Flutter 界面运行时不需要 Python。Python 仅用于开发工具和兼容性测试。安装 Rust 和 Flutter 工具链后，从源码根目录执行：
+命令行、桌面入口注册和 Linux 打包工具都由 Cargo 构建。安装 Rust 和 Flutter 工具链后，从源码根目录执行：
 
 ```sh
 source tools/env.sh
@@ -61,9 +60,9 @@ nvfku scan
 想把应用加进桌面菜单、但不想往系统里装任何东西：
 
 ```sh
-python3 tools/install_desktop.py            # 只写入 ~/.local/share
-python3 tools/install_desktop.py --check    # 只报告，不改动
-python3 tools/install_desktop.py --uninstall
+engine-rs/target/release/release desktop             # 写入用户级 XDG 数据目录
+engine-rs/target/release/release desktop --check     # 只报告，不改动
+engine-rs/target/release/release desktop --uninstall
 ```
 
 `.deb` 自带菜单入口，但那个指向 `/usr/bin/nvfku-swapper`；源码目录需要自己的，
@@ -154,7 +153,7 @@ Vulkan layer 路线是刻意缺席的；见开头的约束。这里也没有 Ope
 
 ## 状态
 
-Python 与 Flutter 自动化回归覆盖隔离文件系统和界面行为；检查命令与发布门槛见[验证流程](docs/release-workflow.md)。此前检查过开发机 Steam 库（20 个游戏、9 个运行时条目被过滤），这不等于跨发行版兼容或真实游戏渲染认证。
+Rust 与 Flutter 自动化回归覆盖隔离文件系统和界面行为；检查命令与发布门槛见[验证流程](docs/release-workflow.md)。此前检查过开发机 Steam 库（20 个游戏、9 个运行时条目被过滤），这不等于跨发行版兼容或真实游戏渲染认证。
 
 - 跨多个库的 Steam 发现，Proton 前缀与工具解析（能区分
   `CachyOS-10.1000-200` 与 `11.0-100`，启动项也随之不同：自定义构建用
@@ -262,7 +261,7 @@ docs/ui-design.md        这些设计决策，写在控件之前
 | ReShade 6.8.0 | 安装时从 reshade.me 获取 | BSD 3-Clause |
 | Flutter 运行时 | 在发布包里 | BSD 3-Clause |
 
-**标准发布包排除私有模型。** 项目记录了实测摘要和社区来源，但摘要校验不赋予再分发权。私有 tar/AppImage 构建与公开发布流程分开；背景和替代方案见[模型来源说明](docs/weights.md)。
+**标准发布包排除私有模型。** 项目记录了实测摘要和社区来源，但摘要校验不赋予再分发权。背景和替代方案见[模型来源说明](docs/weights.md)。
 
 GPL-3.0 组件是**独立的程序**，从各自的发布页获取，作为数据文件放到游戏旁边。这里没有
 任何东西链接它们，也没有任何 GPL 源码被编译进或导入本项目，所以它们的 copyleft 不延伸
@@ -272,20 +271,16 @@ GPL-3.0 组件是**独立的程序**，从各自的发布页获取，作为数�
 ## 打包
 
 ```bash
-flutter build linux --release      # 在 app/ 下，执行一次
-python3 tools/package.py           # 三种格式一起产出到 dist/
+(cd app && flutter build linux --release)
+engine-rs/target/release/release pack --format all --out dist/my-candidate
+engine-rs/target/release/release verify --out dist/my-candidate --require-format all
 ```
 
-| 格式 | 体积 | 含模型？ |
-|---|---|---|
-| `.tar.gz` | 9.5 MiB | 否 |
-| `.deb` | 9.5 MiB | **从不** |
-| `.AppImage` | 9.6 MiB | 否 |
+三种格式分别是 `.tar.gz`、`.deb` 和 `.AppImage`。
 
 三种格式及校验清单。候选文件名包含独立构建身份，不会静默覆盖旧产物；各发布清单记录源代码 revision、dirty 指纹与实测运行时约束。长期维护的产物检查入口和剩余人工验收见[构建与验证流程](docs/release-workflow.md)。
 
-**三种都不含 `nvngx_dlssnr.dll`。** 它 158 MiB，属于 NVIDIA，且没有任何许可允许再
-分发——所以携带它的包会是 119 MiB，而且不可分发。每种格式都在首次使用时获取并校验它：
+**三种都不含 `nvngx_dlssnr.dll`。** 引擎可发现并校验本地副本。也可主动获取指定版本：
 
 ```bash
 nvfku model --mirror-sync
@@ -294,11 +289,7 @@ nvfku model --mirror-sync
 工具会在真正要紧的时刻说明这一点（`RELEASE.json` 记录了它，plan 也把这次获取作为
 一个动作列出），而不是在之后用一个"文件缺失"的错误失败。
 
-`--with-model` 仅用于私有 tar 或 AppImage 构建；它**同时拒绝 `--format deb` 和 `--format all`**，且在生成任何产物前拒绝。直接调用 Debian 构建入口也遵守该规则。
-
-`.deb` 由 `tools/package.py` 直接组装——本机装不了 `dpkg-deb`。一个 `.deb` 就是一个
-包含 `debian-binary`、`control.tar.gz` 和 `data.tar.gz` 的 `ar` 归档，而这三种格式
-Python 本来就会写。
+Rust 打包工具不接受内置模型，并直接组装 `.deb`，构建时不需要 `dpkg-deb`。
 
 ### 每种包里有什么
 

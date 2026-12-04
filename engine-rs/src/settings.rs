@@ -34,7 +34,7 @@ pub enum YesNo {
 
 #[derive(Debug, Default, Args)]
 pub struct Patch {
-    #[arg(long = "python")]
+    #[arg(long = "python", hide = true)]
     python_path: Option<String>,
     #[arg(long)]
     steam_root: Option<String>,
@@ -153,10 +153,6 @@ impl Snapshot {
         }
         println!("settings ({})", self.file.display());
         for (key, value) in [
-            (
-                "python",
-                label(&settings.python_path, "(project venv, else python3)"),
-            ),
             ("steam root", label(&settings.steam_root, "(discovered)")),
             (
                 "download cache",

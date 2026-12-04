@@ -60,14 +60,10 @@ fn failed_transport_size_or_digest_does_not_replace_cached_bytes() {
 }
 
 #[test]
-fn catalogue_and_cache_keys_match_reference_when_configured() {
+fn catalogue_and_cache_keys_match_legacy_contract() {
     let home = tempfile::tempdir().unwrap();
     let run = |command: &mut Command| {
-        let out = command
-            .env("HOME", home.path())
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .output()
-            .unwrap();
+        let out = command.env("HOME", home.path()).output().unwrap();
         assert!(
             out.status.success(),
             "{}",
@@ -77,25 +73,14 @@ fn catalogue_and_cache_keys_match_reference_when_configured() {
     };
     let rust = run(Command::new(env!("CARGO_BIN_EXE_nvfku")).args(["--json", "providers"]));
     assert_eq!(rust.as_array().unwrap().len(), 7);
-    let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") else {
-        return;
-    };
-    let engine = Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine");
-    let reference = run(Command::new(&python).env("PYTHONPATH", engine).args([
-        "-m",
-        "nvfku",
-        "--json",
-        "providers",
-    ]));
-    assert_eq!(rust, reference);
-    let names = run(Command::new(python).args(["-c", "import json,hashlib,sys; print(json.dumps([hashlib.sha256(json.dumps([s, sys.argv[1]]).encode()).hexdigest()[:24] for s in ['v1', 'vα😀\\x7f']]))", &fixture().url]));
+    let names = ["3ec09dfc72c0cbacc746cb22", "6cfeebd90db2237925b07925"];
     for (index, version) in ["v1", "vα😀\u{7f}"].into_iter().enumerate() {
         let mut component = fixture();
         component.version = version.into();
         let path = component.local_path(Path::new("/cache")).unwrap();
         assert_eq!(
             path.parent().unwrap().file_name().unwrap().to_str(),
-            names[index].as_str()
+            Some(names[index])
         );
     }
 }

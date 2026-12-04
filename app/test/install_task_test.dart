@@ -257,7 +257,7 @@ esac
     task.addListener(observe);
     task.start(() => events.stream);
     expect(task.running, isTrue);
-    task.removeListener(observe); // The sheet is closed while Python is working.
+    task.removeListener(observe); // The sheet is closed while the backend is working.
     events.add(const InstallEvent(phase: 'log', message: 'copying'));
     events.add(const InstallEvent(
       phase: 'done', message: '',

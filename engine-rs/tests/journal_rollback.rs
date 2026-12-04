@@ -97,29 +97,36 @@ fn refuses_unsafe_backup_paths_and_external_changes() {
 }
 
 #[test]
-fn rust_restores_actual_python_journal() {
-    let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") else {
-        return;
-    };
+fn restores_legacy_journal_with_text_link_backup_and_directory_chain() {
+    use sha2::{Digest, Sha256};
+    let digest = |data: &[u8]| format!("{:x}", Sha256::digest(data));
     let temp = tempfile::tempdir().unwrap();
     let game = temp.path().join("game");
-    fs::create_dir(&game).unwrap();
     let state = temp.path().join("state");
+    let journal = state.join("backups/steam-123/legacy");
+    let backup = journal.join("files");
+    let nested = game.join("created/nested");
+    fs::create_dir_all(&backup).unwrap();
+    fs::create_dir_all(&nested).unwrap();
     let target = game.join("settings.ini");
-    fs::write(&target, b"original").unwrap();
     let link = game.join("link.dll");
-    symlink("missing-original.dll", &link).unwrap();
-    let out = Command::new(python).env("HOME", temp.path()).env("PYTHONDONTWRITEBYTECODE", "1")
-        .env("PYTHONPATH", concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"))
-        .arg("-c").arg("from pathlib import Path\nimport sys\nfrom nvfku.journal import FileJournal\nclass Paths:\n def backups_root(self): return Path(sys.argv[1]) / 'backups'\ngame = Path(sys.argv[2])\njournal = FileJournal(Paths(), game, 'a1')\njournal.write_text(game / 'settings.ini', 'installed')\njournal.write_text(game / 'link.dll', 'installed')\njournal.write_text(game / 'created/nested/new.dll', 'installed')\njournal.finish()\nprint(journal.journal_id)")
-        .arg(&state).arg(&game).output().unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    let id = String::from_utf8(out.stdout).unwrap();
-    let (ok, report) = cli(&state, temp.path(), id.trim());
+    let new = nested.join("new.dll");
+    for path in [&target, &link, &new] {
+        fs::write(path, b"installed").unwrap();
+    }
+    fs::write(backup.join("settings.ini"), b"original").unwrap();
+    fs::write(backup.join("link.dll"), b"missing-original.dll").unwrap();
+    fs::write(backup.join("link.dll.symlink"), b"missing-original.dll").unwrap();
+    let post = format!("sha256:{}", digest(b"installed"));
+    let manifest = json!({"version":1,"id":"legacy","game_key":"steam-123","game_dir":game,"route":"a1",
+    "operations":[
+        {"kind":"replaced","path":target,"backup":"files/settings.ini","size":8,"sha256":digest(b"original"),"post_image":post},
+        {"kind":"replaced","path":link,"backup":"files/link.dll","pre_image":"symlink:missing-original.dll","post_image":post},
+        {"kind":"mkdir","path":nested,"note":game},
+        {"kind":"created","path":new,"post_image":post}
+    ]});
+    fs::write(journal.join("manifest.json"), manifest.to_string()).unwrap();
+    let (ok, report) = cli(&state, temp.path(), "legacy");
     assert!(ok, "{report}");
     assert_eq!(fs::read(target).unwrap(), b"original");
     assert_eq!(

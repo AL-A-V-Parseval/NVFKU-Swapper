@@ -1,4 +1,4 @@
-/// The engine boundary: a Python process, driven over JSON.
+/// The engine boundary: a native subprocess, driven over JSON.
 ///
 /// There is no FFI and no code generation. The engine is a subprocess, so the
 /// UI can be replaced without touching detection logic, and the CLI and the GUI
@@ -98,7 +98,7 @@ class Engine implements EngineLike {
     );
   }
 
-  /// Locate the native binary without searching PATH or falling back to Python.
+  /// Locate the native binary without searching PATH.
   String get executable {
     final cached = _resolvedEngine;
     if (cached != null) return cached;
@@ -415,7 +415,6 @@ class Engine implements EngineLike {
 
   static void _validateSettings(Map<String, dynamic> settings) {
     for (final field in [
-      'python_path',
       'steam_root',
       'download_cache',
       'proxy_mode',
@@ -434,7 +433,6 @@ class Engine implements EngineLike {
 
   /// Saves settings. Only the provided fields change; null leaves one alone.
   Future<Map<String, dynamic>> writeSettings({
-    String? pythonPath,
     String? steamRoot,
     String? downloadCache,
     String? proxyMode,
@@ -444,7 +442,6 @@ class Engine implements EngineLike {
     String? language,
   }) async {
     final args = <String>['settings'];
-    if (pythonPath != null) args.addAll(['--python', pythonPath]);
     if (steamRoot != null) args.addAll(['--steam-root', steamRoot]);
     if (downloadCache != null) args.addAll(['--download-cache', downloadCache]);
     if (proxyMode != null) args.addAll(['--proxy', proxyMode]);
@@ -612,7 +609,7 @@ class Engine implements EngineLike {
       },
       // Installation is owned by Engine.installationFor, not by the sheet.
       // The UI never cancels this stream on navigation: an explicit cancel
-      // operation would need to wait for Python's journal compensation first.
+      // operation would need to wait for the backend's journal compensation first.
     );
     return controller.stream;
   }

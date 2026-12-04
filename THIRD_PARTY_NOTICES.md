@@ -1,7 +1,7 @@
 # Third-party notices
 
-This project's own code — the Python engine in `engine/`, the Flutter application in
-`app/`, and the scripts in `tools/` — is released under the WTFPL. See
+This project's own code — the Rust engine and release tooling in `engine-rs/`, the
+Flutter application in `app/`, and the scripts in `tools/` — is released under the WTFPL. See
 [LICENSE](LICENSE).
 
 **That licence covers this project's code and nothing else.** The components below
@@ -9,13 +9,7 @@ belong to their authors, and several of them reach your machine through this too
 WTFPL cannot relicense any of them, and nothing here should be read as claiming
 otherwise.
 
-There is a second thing to be clear about: one of these files is NOT open source and
-IS redistributed by this project's release archives. It is called out first because
-it is the only one where that is true.
-
----
-
-## Redistributed in release archives
+## Proprietary model, not bundled
 
 ### `nvngx_dlssnr.dll` — the DLSS Neural Rendering model
 
@@ -28,14 +22,9 @@ it is the only one where that is true.
 | **Where it came from** | `https://github.com/RankFTW/rhi-repo/releases/download/dlssnr-310.8.0/nvngx_dlssnr_310.8.0.zip` |
 | **What that is** | A **community mirror** of NVIDIA's own signed runtime. It is not an NVIDIA download and NVIDIA does not publish one. |
 
-This is the one file this project redistributes that it has no right to licence. A
-release archive therefore carries it, and `RELEASE.json` records the digest that was
-verified before packaging. The reasons, and the alternatives, are set out in
-[docs/weights.md](docs/weights.md).
-
-If you are NVIDIA and you object to this file being mirrored, the correct fix is to
-publish the runtime yourself; the tool would then point at your download and this
-notice would lose its first section.
+No v0.2.0 package contains this file. The engine can verify a user-supplied copy or
+fetch the pinned copy from the separate community mirror on request. See
+[model provenance and alternatives](docs/weights.md).
 
 ---
 

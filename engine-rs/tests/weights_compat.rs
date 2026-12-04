@@ -31,9 +31,7 @@ fn model_catalogue_inspection_and_missing_file_match_reference() {
     let sample = home.path().join("sample.dll");
     fs::write(&sample, b"abc").unwrap();
     let env = |command: &mut Command| {
-        command
-            .env("HOME", home.path())
-            .env("PYTHONDONTWRITEBYTECODE", "1");
+        command.env("HOME", home.path());
     };
     for (args, code) in [
         (vec!["model", "--list"], 0),
@@ -66,35 +64,6 @@ fn model_catalogue_inspection_and_missing_file_match_reference() {
         } else {
             let value: Value = serde_json::from_slice(&rust.stdout).unwrap();
             assert_eq!(value["builds"].as_array().unwrap().len(), 4);
-        }
-        if let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") {
-            let mut reference = Command::new(python);
-            env(&mut reference);
-            let reference = reference
-                .env(
-                    "PYTHONPATH",
-                    concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"),
-                )
-                .args(["-m", "nvfku", "--json"])
-                .args(&args)
-                .output()
-                .unwrap();
-            assert_eq!(reference.status.code(), Some(code));
-            if code == 1 {
-                if args[1] == "--verify" {
-                    assert_eq!(rust.stderr, reference.stderr);
-                } else {
-                    assert!(reference.stdout.is_empty());
-                    assert!(
-                        String::from_utf8_lossy(&reference.stderr).starts_with("no game matching")
-                    );
-                }
-            } else {
-                assert_eq!(
-                    serde_json::from_slice::<Value>(&rust.stdout).unwrap(),
-                    serde_json::from_slice::<Value>(&reference.stdout).unwrap()
-                );
-            }
         }
     }
 }

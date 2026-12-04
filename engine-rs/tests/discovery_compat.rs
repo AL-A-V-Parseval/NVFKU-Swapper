@@ -265,27 +265,6 @@ fn discovers_steam_and_manual_games_without_touching_real_state() {
     let invalid = run(&["games", home.to_str().unwrap()]);
     assert_eq!(invalid.status.code(), Some(2));
 
-    // Optional differential check with the legacy checkout, not a Rust runtime dependency.
-    if let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") {
-        let mut cmd = Command::new(python);
-        cmd.env(
-            "PYTHONPATH",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"),
-        )
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .args(["-m", "nvfku"]);
-        argv(&mut cmd);
-        let reference = cmd.args(["scan", "--routable"]).output().unwrap();
-        assert!(
-            reference.status.success(),
-            "{}",
-            String::from_utf8_lossy(&reference.stderr)
-        );
-        assert_eq!(
-            serde_json::from_slice::<Vec<Value>>(&reference.stdout).unwrap(),
-            games
-        );
-    }
     assert!(run(&["games", "--remove", manual_arg]).status.success());
     assert_eq!(
         run(&["games", "--remove", manual_arg]).status.code(),

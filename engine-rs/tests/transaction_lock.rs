@@ -1,5 +1,5 @@
 use nvfku::transaction::GameLock;
-use std::{fs, os::unix::fs::symlink, process::Command};
+use std::{fs, os::unix::fs::symlink};
 
 #[test]
 fn preflight_refuses_escape_and_symlink_parents_before_writing() {
@@ -74,17 +74,25 @@ fn canonical_aliases_contend_and_lock_releases_on_drop() {
         .to_string()
         .contains("Another install or rollback is active"));
     assert_eq!(lock.game_dir(), game.canonicalize().unwrap());
-    let python = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON");
-    if let Some(python) = python {
-        let result = Command::new(python).env("PYTHONPATH", concat!(env!("CARGO_MANIFEST_DIR"), "/../engine")).env("PYTHONDONTWRITEBYTECODE", "1")
-            .arg("-c").arg("from pathlib import Path\nimport sys\nfrom nvfku.plan import InstallRefused\nfrom nvfku.route.transaction import game_lock\nclass P:\n    def backups_root(self): return Path(sys.argv[1]) / 'backups'\ntry:\n    with game_lock(P(), sys.argv[2]): pass\nexcept InstallRefused: sys.exit(0)\nsys.exit(1)")
-            .arg(&state).arg(&alias).output().unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
+    use sha2::{Digest, Sha256};
+    // Check the established on-disk lock name and nonblocking flock contract.
+    let canonical = game.canonicalize().unwrap();
+    let key = format!(
+        "{:x}",
+        Sha256::digest(canonical.to_str().unwrap().as_bytes())
+    );
+    let path = state.join("backups/.locks").join(format!("{key}.lock"));
+    let legacy_lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
+        .unwrap();
+    assert_eq!(
+        fs2::FileExt::try_lock_exclusive(&legacy_lock)
+            .unwrap_err()
+            .kind(),
+        fs2::lock_contended_error().kind()
+    );
     drop(lock);
     GameLock::acquire(&state, &alias).unwrap();
     assert_eq!(

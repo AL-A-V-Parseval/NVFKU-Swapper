@@ -15,7 +15,7 @@
 ///    holds, including a cross-fade caught mid-flight, which produced washed-out
 ///    captures of the whole UI.
 /// 3. **Wait for content, do not guess a delay.** A `plan` call shells out to
-///    Python and can take seconds; a fixed wait captured loading spinners.
+///    the backend and can take seconds; a fixed wait captured loading spinners.
 ///
 /// Output goes to `$NVFKU_SHOT_DIR` (default `/tmp/nvfku-shots`).
 library;
@@ -145,7 +145,7 @@ class _HarnessState extends State<_Harness> {
 
       // Warm the engine's plan cache *before* opening the sheet, not after.
       //
-      // A cold plan spawns a Python process that hashes a 158 MiB DLL and reads
+      // A cold plan spawns a backend process that hashes a 158 MiB DLL and reads
       // seven more, so the first capture of this view landed on a loading spinner
       // in every run — four separate attempts at fixing it by waiting longer all
       // failed, because the wait was on a signal that could not arrive in time. The

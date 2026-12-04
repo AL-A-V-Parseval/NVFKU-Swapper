@@ -41,23 +41,6 @@ nvfku model --mirror-sync            # fetch the pinned build and verify it into
 nvfku model --mirror-prune           # delete it, reclaiming the 158 MiB
 ```
 
-The same three calls exist in the engine, for the UI and for scripts:
-
-```python
-from nvfku import mirror
-
-print(mirror.inspect().describe())   # never raises, even when nothing is here
-mirror.sync()                        # no-ops, without downloading, if already verified
-mirror.prune()                       # True if a file was removed
-```
-
-Two properties of `sync` are worth knowing before trusting the result:
-
-*   **It does not download what it already has.** If `inspect()` reports the
-    pinned digest, `sync` returns immediately; the 104 MiB fetch happens only
-    when the mirror is missing or wrong.
-*   **It writes atomically, then verifies what landed.** The copy goes to a
-    temporary file beside the target and is moved into place with `os.replace`,
-    so a crash cannot leave a partial 158 MiB file that later looks present. The
-    destination is then read back and hashed again — a check the source file's
-    earlier verification cannot make — and deleted if it disagrees.
+Use these same CLI commands from scripts. `--mirror-sync` skips the download when
+an existing model matches the pinned size and digest. Otherwise it verifies the
+new bytes in a temporary file beside the target before replacing it atomically.

@@ -1,8 +1,7 @@
 # Project-local isolation
 # ========================
-# Everything this project needs lives inside this directory or inside
-# ~/.local/opt/flutter.  Nothing is installed into the system Python, the
-# system Flutter (there is none), or the shared ~/.pub-cache.
+# Configure a checkout-local package cache and a user-provided Flutter SDK.
+# Sourcing this file does not install or modify system tools.
 #
 #   source tools/env.sh
 #

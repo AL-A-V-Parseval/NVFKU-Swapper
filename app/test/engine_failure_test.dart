@@ -8,7 +8,7 @@ void main() {
     () async {
       final dir = await Directory.systemTemp.createTemp('nvfku-install-shape-');
       addTearDown(() => dir.delete(recursive: true));
-      final executable = File('${dir.path}/fixture-python');
+      final executable = File('${dir.path}/fixture-backend');
       await executable.writeAsString(
         '#!/bin/sh\nprintf \'%s\\n\' \'{"ok":true,"result":{"notes":[42]}}\'\n',
       );
@@ -28,7 +28,7 @@ void main() {
   test('queries expose startup failures as EngineException', () async {
     final engine = Engine(
       projectRoot: Directory.systemTemp.path,
-      engineOverride: '/missing-nvfku-python',
+      engineOverride: '/missing-nvfku-backend',
     );
     for (final query in <Future<dynamic> Function()>[
       engine.version,
@@ -43,7 +43,7 @@ void main() {
   test('nested JSON type errors are rejected before UI reads lists', () async {
     final dir = await Directory.systemTemp.createTemp('nvfku-nested-json-');
     addTearDown(() => dir.delete(recursive: true));
-    final executable = File('${dir.path}/fixture-python');
+    final executable = File('${dir.path}/fixture-backend');
     await executable.writeAsString(
       '#!/bin/sh\nprintf \'%s\\n\' \'[{"native_dlss":[42]}]\'\n',
     );
@@ -60,7 +60,7 @@ void main() {
     () async {
       final dir = await Directory.systemTemp.createTemp('nvfku-json-');
       addTearDown(() => dir.delete(recursive: true));
-      final executable = File('${dir.path}/fixture-python');
+      final executable = File('${dir.path}/fixture-backend');
       await executable.writeAsString(
         '#!/bin/sh\nprintf \'%s\\n\' "\$NVFKU_TEST_UNUSED"\n',
       );

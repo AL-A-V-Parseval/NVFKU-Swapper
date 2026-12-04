@@ -1,11 +1,9 @@
 name: nvfku_ui
 description: A Linux-native installer for community DLSS 5 routes, driven by the nvfku engine.
 publish_to: none
-version: 0.1.1
+version: 0.2.0
 
-# Deliberately dependency-free beyond the SDK.  The engine is a Python process
-# the UI drives over JSON, so there is no FFI, no code generation, and nothing
-# to keep in step with a third-party release.
+# The UI drives the native Rust engine over JSON, without FFI or code generation.
 environment:
   sdk: ">=3.7.0 <4.0.0"
 

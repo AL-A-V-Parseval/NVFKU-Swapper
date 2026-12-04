@@ -2,7 +2,7 @@
 
 ## Supported baseline
 
-- Engine: native Rust executable on x86_64 Linux; Python is a build/verification tool and a reference for compatibility tests, not a package runtime dependency.
+- Engine and release tooling: native Rust executables on x86_64 Linux. The build uses Cargo; the packaged app does not need the Rust toolchain.
 - Frontend: Flutter **3.47.5** stable (framework revision `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`), x86_64 Linux and GTK 3.
 - Native glibc floor: **2.34**, raised automatically if the built runner or a bundled library requires newer GLIBC symbols. This is an ABI constraint, not a claim that every distro with glibc 2.34 works.
 - Release manifest records measured GLIBC, GLIBCXX and CXXABI requirements. Debian control declares native dependencies, including libc6 and libstdc++6 minimum versions. C++ package version mappings follow [GNU's ABI history](https://gcc.gnu.org/onlinedocs/libstdc++/manual/abi.html); unknown versions fail packaging rather than silently under-declaring the dependency.
@@ -14,9 +14,8 @@ From the repository root:
 
 ```bash
 source tools/env.sh
-(cd engine-rs && cargo fmt --check && NVFKU_TEST_REFERENCE_PYTHON=python3 cargo test --locked)
+(cd engine-rs && cargo fmt --check && cargo test --locked)
 (cd engine-rs && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked --release)
-PYTHONPATH="$PWD/engine" python3 -m unittest discover -s engine/tests -q
 git diff --check
 ```
 
@@ -34,18 +33,17 @@ On a clean checkout run `flutter pub get` first. Tests use temporary state/game 
 ## Packaging and immutable candidates
 
 ```bash
-python tools/package.py --format all --out dist/my-candidate
-python tools/verify_release.py --out dist/my-candidate \
-  --require-format tar --require-format deb --require-format appimage
+engine-rs/target/release/release pack --format all --out dist/my-candidate
+engine-rs/target/release/release verify --out dist/my-candidate --require-format all
 ```
 
 The packager generates a time/random build identity shared by the formats in one invocation; filenames include that identity. It refuses to overwrite an existing artifact. Use a new candidate directory for each release attempt. Partial builds preserve existing valid SHA256SUMS entries; changed prior artifacts cause refusal, not silent checksum replacement.
 
 Each RELEASE manifest includes source revision, dirty state and a content fingerprint of the git-listed worktree (including non-ignored untracked source). Ignored tool caches, build directories and proprietary models are outside that source fingerprint. It identifies the source snapshot, not a reproducible-build guarantee or a signature. Keep the source unchanged while building a candidate; verify source identity again after extraction.
 
-Standard tar, deb and AppImage candidates contain **no NVIDIA model**. Private `--with-model` is permitted only for an individual tar or AppImage build, never `deb` or `all`. The verifier deliberately accepts only model-free public candidates.
+All tar, deb and AppImage candidates are **model-free**. The packager does not accept bundled models.
 
-The maintained [release verifier](../tools/verify_release.py) replaces dependence on one historical dist directory. It checks:
+The [release verifier](../engine-rs/src/bin/release/verify.rs) checks:
 
 - All listed artifact digests; safe filenames and required formats.
 - Temporary extraction (tar/deb ordinary files and directories only; archive links and traversal are rejected).

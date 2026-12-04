@@ -1,8 +1,9 @@
 [package]
 name = "nvfku"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 publish = false
+default-run = "nvfku"
 
 [dependencies]
 clap = { version = "4.5", features = ["derive"] }
@@ -16,6 +17,8 @@ sha2 = "0.10"
 sevenz-rust2 = { version = "0.27", default-features = false }
 tempfile = "3"
 zip = { version = "4", default-features = false, features = ["deflate"] }
+tar = { version = "0.4", default-features = false }
+flate2 = "1"
 
 [dev-dependencies]
 sevenz-rust2 = { version = "0.27", default-features = false, features = ["compress"] }

@@ -102,7 +102,7 @@ fn rate_limit_survives_stale_fallback_and_suppresses_later_queries() {
 }
 
 #[test]
-fn cli_reads_python_rolling_cache_without_network() {
+fn cli_reads_legacy_rolling_cache_without_network() {
     let home = tempfile::tempdir().unwrap();
     let state = home.path().join("state");
     fs::create_dir_all(state.join("cache")).unwrap();
@@ -136,28 +136,6 @@ fn cli_reads_python_rolling_cache_without_network() {
     assert_eq!(rows[4]["size"], 123);
     assert_eq!(rows[5]["version"], "v1.4.13-pre8");
     assert_eq!(rows[6]["version"], "v0.2.2");
-    if let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") {
-        // Reset the shared cache so both commands start from the same document.
-        fs::write(state.join("cache/rolling.json"), doc.to_string()).unwrap();
-        let reference = Command::new(python)
-            .env("HOME", home.path())
-            .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env(
-                "PYTHONPATH",
-                concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"),
-            )
-            .args(["-m", "nvfku"])
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            reference.status.success(),
-            "{}",
-            String::from_utf8_lossy(&reference.stderr)
-        );
-        assert_eq!(
-            rows,
-            serde_json::from_slice::<Value>(&reference.stdout).unwrap()
-        );
-    }
+    assert_eq!(rows[4]["key"], "optiscaler");
+    assert_eq!(rows[4]["url"], doc["optiscaler:None"]["component"]["url"]);
 }

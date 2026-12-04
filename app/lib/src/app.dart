@@ -311,7 +311,7 @@ class _ShellState extends State<Shell> {
       _statusOverride = null;
     });
     try {
-      // The version costs a whole Python start-up, so it is asked once.
+      // Reading the version starts a backend process, so ask once.
       final version = _version ?? await engine.version();
       if (!mounted || request != _scanGeneration) return;
       _version = version;

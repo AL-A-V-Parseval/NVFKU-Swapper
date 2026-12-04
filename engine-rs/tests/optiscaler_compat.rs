@@ -1,6 +1,6 @@
 use nvfku::optiscaler::{choose_payload, render_ini, seed_ini, select_proxy, PROXY_CHOICES};
-use serde_json::{json, Value};
-use std::{fs, os::unix::fs::symlink, path::Path, process::Command};
+use serde_json::json;
+use std::{fs, os::unix::fs::symlink, path::Path};
 
 #[test]
 fn merges_owned_keys_and_keeps_the_rest_of_the_ini() {
@@ -84,28 +84,17 @@ fn payload_selection_and_ini_match_reference_fixtures() {
         seed_ini(&archive_cases[0]),
         Some(Path::new("OpTiScAlEr.InI"))
     );
-    let Some(python) = std::env::var_os("NVFKU_TEST_REFERENCE_PYTHON") else {
-        return;
-    };
-    let home = tempfile::tempdir().unwrap();
-    let script = "import json,sys; from pathlib import Path; from nvfku.route.a2_optiscaler import _choose_proxy_source,render_ini; a,b=json.loads(sys.argv[1]); print(json.dumps({'payloads': [str(p) if (p := _choose_proxy_source(list(map(Path,x)),'d3d11.dll')) is not None else None for x in a], 'inis': [render_ini(x,working_scale=50) for x in b]}))";
-    let out = Command::new(python)
-        .env("HOME", home.path())
-        .env("PYTHONDONTWRITEBYTECODE", "1")
-        .env(
-            "PYTHONPATH",
-            concat!(env!("CARGO_MANIFEST_DIR"), "/../engine"),
-        )
-        .args(["-c", script, &json!([archive_cases, ini_cases]).to_string()])
-        .output()
-        .unwrap();
-    assert!(
-        out.status.success(),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
+    let generated = "[DlssNr]\nEnabled=true\nWorkingScale=50\nModelStyle=0\nNrIntensity=1.0\nStructureIntensity=1.0\nGlobalIntensity=1.0\n";
+    let blank = format!(
+        "; written by nvfku\n; OptiScaler's own keys are left to its overlay/UI.\n{generated}"
     );
     assert_eq!(
-        actual,
-        serde_json::from_slice::<Value>(&out.stdout).unwrap()
+        actual["inis"],
+        json!([
+            blank,
+            blank,
+            format!("[Inputs]\nChoice=foobar\n\n{generated}"),
+            format!("{generated}Custom=2\n[App]\nKeep=1\n"),
+        ])
     );
 }
