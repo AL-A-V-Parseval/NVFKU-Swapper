@@ -38,7 +38,6 @@ import io
 import os
 import shutil
 import subprocess
-import sys
 import tarfile
 import tempfile
 import time
@@ -47,7 +46,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ENGINE = ROOT / "engine"
+ENGINE = ROOT / "engine-rs"
+ENGINE_BINARY = ENGINE / "target/release/nvfku"
 APP_BUNDLE = ROOT / "app/build/linux/x64/release/bundle"
 VENDOR_WEIGHTS = ROOT / "vendor/weights"
 MANIFEST_NAME = "nvngx_dlssnr.dll"
@@ -70,13 +70,13 @@ def artifact_path(out_dir: Path, name: str) -> Path:
         raise SystemExit(f"refusing to overwrite existing artifact: {target}")
     return target
 
-sys.path.insert(0, str(ENGINE))
-
-
 def version() -> str:
-    from nvfku import __version__
-
-    return __version__
+    # Read Cargo package metadata without requiring a particular Python version.
+    manifest = (ENGINE / "Cargo.toml").read_text(encoding="utf-8")
+    match = re.search(r'^version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"$', manifest, re.M)
+    if not match:
+        raise SystemExit("cannot read version from engine Cargo.toml")
+    return match.group(1)
 
 
 def sha256_of(path: Path) -> str:
@@ -93,9 +93,17 @@ def engine_constants() -> tuple[str, int, str]:
     Read from the engine rather than repeated here, so the packager cannot drift
     from what the installer considers correct.
     """
-    from nvfku import weights
+    import json
 
-    return weights.TESTED_SHA256, weights.TESTED_SIZE, weights.RTX50_SOURCE.url
+    try:
+        result = subprocess.run([str(ENGINE_BINARY), "--json", "model", "--list"],
+                                capture_output=True, text=True, check=True, timeout=10)
+        builds = [build for build in json.loads(result.stdout)["builds"]
+                  if build["tested"] and build["downloadable"] and build["url"]]
+        build, = builds
+        return build["sha256"], build["size"], build["url"]
+    except (OSError, subprocess.SubprocessError, KeyError, ValueError) as exc:
+        raise SystemExit(f"cannot read model catalogue from {ENGINE_BINARY}: {exc}") from exc
 
 
 def verify_model(
@@ -116,7 +124,7 @@ def verify_model(
     if not model.is_file():
         raise SystemExit(
             f"no vendored model at {model}\n"
-            "  Run `python3 -m nvfku model --mirror-sync` first, or drop "
+            "  Run `engine-rs/target/release/nvfku model --mirror-sync` first, or drop "
             "--with-model to package without it."
         )
     size = model.stat().st_size
@@ -136,10 +144,6 @@ def verify_model(
             "  Packaging refuses rather than shipping a build that will crash games."
         )
     return model
-
-
-def ignore_engine(_directory: str, names: list[str]) -> set[str]:
-    return {n for n in names if n in {"__pycache__", "tests"} or n.endswith(".pyc")}
 
 
 # --------------------------------------------------------------------- icon
@@ -195,10 +199,11 @@ def payload_tree(staging: Path, *, with_model: bool) -> None:
     root for the tarball.
     """
     staging.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(
-        ENGINE / "nvfku", staging / "engine/nvfku", ignore=ignore_engine, dirs_exist_ok=True
-    )
     shutil.copytree(APP_BUNDLE, staging / "app", dirs_exist_ok=True)
+    if not ENGINE_BINARY.is_file() or not os.access(ENGINE_BINARY, os.X_OK):
+        raise SystemExit(f"no executable Rust backend at {ENGINE_BINARY}; "
+                         "run cargo build --locked --release in engine-rs first")
+    shutil.copy2(ENGINE_BINARY, staging / "app/nvfku-engine")
     for name in ("README.md", "README.zh.md", "LICENSE", "THIRD_PARTY_NOTICES.md"):
         if (ROOT / name).is_file():
             shutil.copy2(ROOT / name, staging / name)
@@ -226,7 +231,7 @@ exit 1
 _CLI = """#!/bin/sh
 # NVFKU-Swapper command line.
 HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
-PYTHONPATH="$HERE/engine${PYTHONPATH:+:$PYTHONPATH}" exec python3 -m nvfku "$@"
+exec "$HERE/app/nvfku-engine" "$@"
 """
 
 _DESKTOP = """[Desktop Entry]
@@ -322,7 +327,7 @@ def build_deb(out_dir: Path, *, with_model: bool) -> Path:
     archive = artifact_path(out_dir, f"{PACKAGE}_{version()}_{stamp}_amd64.deb")
     with tempfile.TemporaryDirectory(prefix="nvfku-deb-") as raw:
         # The payload root IS the install prefix. `payload_tree` lays out `app/`,
-        # `engine/` and the launchers relative to wherever it is pointed, so
+        # and the launchers relative to wherever it is pointed, so
         # pointing it at `/usr/lib/nvfku` is what puts them in the right place — a
         # first version pointed it at the archive root by mistake, which would have
         # unpacked a Flutter bundle into `/`.
@@ -344,7 +349,7 @@ def build_deb(out_dir: Path, *, with_model: bool) -> Path:
         (data_root / "usr/bin/nvfku-swapper").chmod(0o755)
         (data_root / "usr/bin/nvfku").write_text(
             "#!/bin/sh\n"
-            "PYTHONPATH=/usr/lib/nvfku/engine exec python3 -m nvfku \"$@\"\n",
+            'exec /usr/lib/nvfku/nvfku-cli "$@"\n',
             encoding="utf-8",
         )
         (data_root / "usr/bin/nvfku").chmod(0o755)
@@ -442,7 +447,7 @@ def build_appimage(out_dir: Path, *, with_model: bool) -> Path:
     with tempfile.TemporaryDirectory(prefix="nvfku-appdir-") as raw:
         appdir = Path(raw) / f"{PACKAGE}.AppDir"
         payload_tree(appdir / "usr/lib/nvfku", with_model=with_model)
-        # `payload_tree` already put `app/` and `engine/` under this prefix, and
+        # `payload_tree` already put the UI and backend under `app/`, and
         # the launcher resolves `$HERE/app`, so it works from here unchanged.
         write_launchers(appdir / "usr/lib/nvfku")
         (appdir / "usr/lib/nvfku/RELEASE.json").write_text(
@@ -482,9 +487,10 @@ def build_appimage(out_dir: Path, *, with_model: bool) -> Path:
 
 def runtime_requirements() -> dict:
     """Measure required ELF symbol versions, retaining the declared glibc floor."""
-    requirements = {"python_min": "3.9", "architecture": "x86_64",
+    requirements = {"backend": "rust", "architecture": "x86_64",
                     "glibc_min": "2.34", "glibcxx_min": None, "cxxabi_min": None}
-    candidates = [APP_BUNDLE / "nvfku_ui", *sorted((APP_BUNDLE / "lib").glob("*.so"))]
+    candidates = [ENGINE_BINARY, APP_BUNDLE / "nvfku_ui",
+                  *sorted((APP_BUNDLE / "lib").glob("*.so"))]
     for binary in candidates:
         if not binary.is_file():
             continue
@@ -533,7 +539,7 @@ def deb_dependencies(runtime: dict) -> str:
         if abi not in minimums:
             raise SystemExit(f"unknown CXXABI requirement: {abi}")
         cxx_release = max((cxx_release, minimums[abi]), key=lambda s: tuple(map(int, s.split("."))))
-    return (f"python3 (>= 3.9), libc6 (>= {runtime['glibc_min']}), "
+    return (f"libc6 (>= {runtime['glibc_min']}), "
             f"libstdc++6 (>= {cxx_release}), {DEB_DEPENDS}")
 
 
@@ -575,6 +581,7 @@ def _release_json(with_model: bool, kind: str) -> str:
                 "build_id": _BUILD_ID,
                 "source_provenance": source_provenance(),
                 "runtime": runtime_requirements(),
+                "engine_sha256": sha256_of(ENGINE_BINARY),
                 "built": time.strftime("%Y-%m-%dT%H:%M:%S"),
                 "licence": "WTFPL (this project's code only)",
                 "model_bundled": with_model,
@@ -693,8 +700,18 @@ def _build_candidates(args, wanted, out_dir):
     # should be able to verify it, and the sums are already computed for the report.
     for artifact in built:
         entries[artifact.name] = sha256_of(artifact)
-    from nvfku.paths import atomic_write_text
-    atomic_write_text(sums, "\n".join(f"{digest}  {name}" for name, digest in entries.items()) + "\n")
+    with tempfile.TemporaryDirectory(prefix=".checksums-", dir=out_dir) as staging:
+        temporary = Path(staging) / sums.name
+        with temporary.open("w", encoding="utf-8") as handle:
+            handle.writelines(f"{digest}  {name}\n" for name, digest in entries.items())
+            handle.flush()
+            os.fsync(handle.fileno())
+        temporary.replace(sums)
+        fd = os.open(out_dir, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
     print()
     print(f"wrote {sums.name}")
     print(sums.read_text(), end="")

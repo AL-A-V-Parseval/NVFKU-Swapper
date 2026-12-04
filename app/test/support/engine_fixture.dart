@@ -5,14 +5,14 @@ import 'dart:typed_data';
 String engineCheckoutRoot() {
   final configured = Platform.environment['NVFKU_ENGINE'];
   if (configured != null && configured.isNotEmpty) {
-    if (!Directory('$configured/engine/nvfku').existsSync()) {
+    if (!Directory('$configured/engine-rs').existsSync()) {
       throw StateError('NVFKU_ENGINE is not an engine checkout: $configured');
     }
     return configured;
   }
   var directory = Directory.current.absolute;
   while (true) {
-    if (Directory('${directory.path}/engine/nvfku').existsSync()) {
+    if (Directory('${directory.path}/engine-rs').existsSync()) {
       return directory.path;
     }
     final parent = directory.parent;

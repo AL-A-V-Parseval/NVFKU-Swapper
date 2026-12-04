@@ -83,6 +83,8 @@ class ModelVerificationTest(unittest.TestCase):
         sys.path.insert(0, str(ROOT / "engine"))
         from nvfku import weights
 
+        if not self.packager.ENGINE_BINARY.is_file():
+            self.skipTest('build the Rust release binary to compare catalogues')
         sha, size, url = self.packager.engine_constants()
         self.assertEqual(sha, weights.TESTED_SHA256)
         self.assertEqual(size, weights.TESTED_SIZE)
@@ -99,15 +101,10 @@ class LauncherTest(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.packager.write_launchers(self.root)
 
-    def test_the_cli_launcher_runs_the_module_not_a_file(self) -> None:
-        """`python3 model --verify x` is read as "run the file `model`".
-
-        That is precisely the bug a first version shipped: the `-m nvfku` was
-        dropped, so every subcommand failed with a confusing message about a
-        missing file named after the subcommand.
-        """
+    def test_the_cli_launcher_executes_the_bundled_native_engine(self) -> None:
         text = (self.root / "nvfku-cli").read_text(encoding="utf-8")
-        self.assertIn("python3 -m nvfku", text)
+        self.assertIn('exec "$HERE/app/nvfku-engine"', text)
+        self.assertNotIn('python', text)
         self.assertIn('"$@"', text)
         self.assertIn("HERE=", text, "it resolves its own directory")
 

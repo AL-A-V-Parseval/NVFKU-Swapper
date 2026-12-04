@@ -96,15 +96,31 @@ void main() {
   ) async {
     final engine = ControlledSettingsEngine();
     await pumpSettings(tester, engine);
-    await tester.enterText(find.byType(TextField).at(1), '/unsaved-steam');
+    await tester.enterText(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.hintText == 'empty uses discovery',
+      ),
+      '/unsaved-steam',
+    );
     await tester.tap(find.text('Dark'));
     await tester.pump();
     engine.completions[0].completeError(EngineException('fixture disk full'));
     await tester.pumpAndSettle();
     expect(find.text('fixture disk full'), findsOneWidget);
-    expect(find.byType(TextField), findsNWidgets(3));
+    expect(find.byType(TextField), findsNWidgets(2));
     expect(
-      tester.widget<TextField>(find.byType(TextField).at(1)).controller!.text,
+      tester
+          .widget<TextField>(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is TextField &&
+                  widget.decoration?.hintText == 'empty uses discovery',
+            ),
+          )
+          .controller!
+          .text,
       '/unsaved-steam',
     );
     await tester.tap(find.text('Save'));
@@ -127,7 +143,14 @@ void main() {
       await tester.pump();
       await tester.tap(find.text('简体中文'));
       await tester.pump();
-      await tester.enterText(find.byType(TextField).at(1), '/fixture-steam');
+      await tester.enterText(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is TextField &&
+              widget.decoration?.hintText == 'empty uses discovery',
+        ),
+        '/fixture-steam',
+      );
       await tester.tap(find.text('Save'));
       await tester.pump();
       await tester.tap(find.text('English'));

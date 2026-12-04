@@ -1,8 +1,7 @@
 /// Settings: the things a Linux user has to be able to correct.
 ///
-/// Windows tools can assume a single Steam install and a single interpreter. Here
-/// the engine may need a different Python, Steam may live somewhere unusual (a
-/// Flatpak, a second drive), the component cache may need to move for space, and
+/// Steam may live somewhere unusual (a Flatpak, a second drive),
+/// the component cache may need to move for space, and
 /// the network may only reach GitHub through a proxy — measured on the
 /// development machine, where GitHub's release assets were unreachable directly
 /// while the shell's proxy worked.
@@ -43,7 +42,6 @@ class _SettingsViewState extends State<SettingsView> {
   // queue, or reload stale preferences before the first view's intents drain.
   static final _writes = Expando<Future<void>>('settings intents');
 
-  late final TextEditingController _python = TextEditingController();
   late final TextEditingController _steamRoot = TextEditingController();
   late final TextEditingController _cache = TextEditingController();
   bool _verify = true;
@@ -56,7 +54,6 @@ class _SettingsViewState extends State<SettingsView> {
 
   @override
   void dispose() {
-    _python.dispose();
     _steamRoot.dispose();
     _cache.dispose();
     super.dispose();
@@ -75,7 +72,6 @@ class _SettingsViewState extends State<SettingsView> {
       if (!mounted) return;
       setState(() {
         _settings = settings;
-        _python.text = settings['python_path'] as String? ?? '';
         _steamRoot.text = settings['steam_root'] as String? ?? '';
         _cache.text = settings['download_cache'] as String? ?? '';
         _verify = settings['verify_upstream'] as bool? ?? true;
@@ -149,7 +145,6 @@ class _SettingsViewState extends State<SettingsView> {
   Future<void> _save() async {
     final engine = widget.engine;
     final onChanged = widget.onChanged;
-    final python = _python.text.trim();
     final steam = _steamRoot.text.trim();
     final cache = _cache.text.trim();
     final verify = _verify;
@@ -162,7 +157,6 @@ class _SettingsViewState extends State<SettingsView> {
         // also retries appearance after a failed auto-save; any later picker
         // intent necessarily executes afterwards and remains authoritative.
         final settings = await engine.writeSettings(
-          pythonPath: python,
           steamRoot: steam,
           downloadCache: cache,
           verifyUpstream: verify,
@@ -213,13 +207,6 @@ class _SettingsViewState extends State<SettingsView> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (_settings != null) ...[
-                _TextField(
-                  label: context.t('settings.python'),
-                  hint: context.t('settings.pythonHint'),
-                  help: context.t('settings.pythonHelp'),
-                  controller: _python,
-                  mono: true,
-                ),
                 _TextField(
                   label: context.t('settings.steamRoot'),
                   hint: context.t('settings.steamRootHint'),

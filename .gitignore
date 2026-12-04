@@ -31,3 +31,6 @@ vendor/*
 
 # Model-free release candidates, rebuilt on demand by tools/package.py.
 dist/
+
+# Rust backend build output
+/engine-rs/target/

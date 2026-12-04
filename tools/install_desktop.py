@@ -68,12 +68,8 @@ def desktop_file() -> Path:
 def wrapper_file() -> Path:
     """Where the menu entry's `Exec` points.
 
-    Not the Flutter binary directly. The engine finds the checkout by walking up from
-    its own executable, and that search failed from this very directory layout once —
-    a menu entry that starts a window and then reports `No module named nvfku` is
-    worse than no entry. `NVFKU_ENGINE` short-circuits the search, and this script is
-    where the caller's intention can be stated unambiguously, because at install time
-    the project root is already known.
+    The wrapper points Flutter at the checkout explicitly with `NVFKU_ENGINE`,
+    so the app can locate the native backend regardless of desktop launch cwd.
 
     It lives beside the entry rather than in the checkout, so uninstalling leaves no
     trace in the repository.
@@ -193,6 +189,12 @@ def report() -> int:
             f"the launcher is missing: {LAUNCHER}\n"
             "    Build it first:  cd app && flutter build linux --release"
         )
+    backend = ROOT / "engine-rs/target/release/nvfku"
+    if not backend.is_file() or not os.access(backend, os.X_OK):
+        problems.append(
+            f"the Rust backend is missing or not executable: {backend}\n"
+            "    Build it first: cargo build --manifest-path engine-rs/Cargo.toml --release --locked"
+        )
     if present:
         text = desktop_file().read_text(encoding="utf-8")
         for line in text.splitlines():
@@ -200,16 +202,14 @@ def report() -> int:
                 _, _, target = line.partition("=")
                 if not Path(target).exists():
                     problems.append(f"{line.split('=')[0]} points at something absent: {target}")
-        # The wrapper is where `NVFKU_ENGINE` is set, so a stale one is the failure
-        # that produces `No module named nvfku` in an otherwise working window.
         if wrapper_file().is_file():
             target = re.search(
                 r'NVFKU_ENGINE="([^"]+)"', wrapper_file().read_text(encoding="utf-8")
             )
-            if target and not Path(target.group(1), "engine/nvfku").is_dir():
+            if target and Path(target.group(1)).resolve() != ROOT:
                 problems.append(
-                    f"the wrapper points NVFKU_ENGINE at {target.group(1)}, which has no "
-                    "engine/nvfku — re-run this script after moving the checkout"
+                    f"the wrapper points NVFKU_ENGINE at {target.group(1)} — "
+                    "re-run this script for the current checkout"
                 )
     if problems:
         print()

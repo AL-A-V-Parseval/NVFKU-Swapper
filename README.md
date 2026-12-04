@@ -29,42 +29,29 @@ constraints:
 ## Layout
 
 ```
-engine/                 pure-Python, stdlib only, no GUI dependency
-  nvfku/
-    paths.py            filesystem layer; atomic, symlink-safe writes
-    pe.py               hand-written PE reader (bitness, imports, strings)
-    steam.py            Steam library discovery, API/bitness/DLSS detection
-    journal.py          transactional file journal with exact rollback
-    providers.py        upstream release resolution + hash pinning
-    model.py            location and digest classification of nvngx_dlssnr.dll
-    anticheat.py        evidence-based anti-cheat detection
-    plan.py             RoutePlan/Action/Check vocabulary (dry-run == installer's first half)
-    route/
-      a1_bridge.py      ReShade + dlss5-bridge + addon-dlssnr-linux
-      a2_optiscaler.py  OptiScaler DLSS-NR via DLL proxy
-    __main__.py         CLI
-  tests/                isolated regression suites, stdlib unittest
-app/                    Flutter UI (Flutter SDK only, no third-party packages)
-tools/env.sh            isolation: project venv + pinned SDK + local pub cache
+engine-rs/              Rust CLI and runtime backend: discovery, plans, installs and rollback
+engine/                 legacy Python reference and isolated compatibility fixtures
+app/                    Flutter desktop UI
+tools/env.sh            native CLI on PATH, Flutter SDK and project-local pub cache
 tools/install_desktop.py  a menu entry for a checkout, in the user XDG dirs
 ```
 
 ## Isolation
 
-Nothing is installed into the system Python, nothing pollutes `~/.pub-cache`,
-and no root is required:
+The CLI and Flutter app run without Python. Python is used only by development tooling and compatibility tests. From the checkout root, with the Rust and Flutter toolchains installed:
 
 ```sh
-source tools/env.sh        # project .venv, pinned Flutter SDK, local pub cache, local CMake
-nvfku scan              # engine CLI
-flutter build linux        # UI
+source tools/env.sh
+cargo build --manifest-path engine-rs/Cargo.toml --release --locked
+nvfku scan
+(cd app && flutter pub get && flutter build linux --release)
 ```
 
 Toolchain caches live either in ignored project directories or user-local directories; engine state is separate:
 
 | What | Where | Why there |
 | --- | --- | --- |
-| Python venv | `<project>/.venv` | system Python stays untouched |
+| Rust build outputs | `<project>/engine-rs/target` | ignored by Git |
 | Flutter SDK 3.47.5 | `~/.local/opt/flutter` | no system package, version pinned |
 | pub cache | `<project>/.pub-cache` | `~/.pub-cache` stays clean |
 | CMake 4.2.0 | `~/.local/opt/cmake` | Flutter's Linux build needs CMake, which a base CachyOS install lacks and which would otherwise need `sudo pacman -S cmake` |
@@ -90,24 +77,24 @@ you a menu entry that silently does nothing.
 ## Usage
 
 ```sh
-python -m nvfku scan                        # what is installed and what each game supports
-python -m nvfku scan --routable             # only games a route can serve
-python -m nvfku show 1091500                # one game, with per-route viability
-python -m nvfku plan 1091500 a1             # dry-run: exactly what would change
-python -m nvfku install 1091500 a1 --yes    # apply it (a journal is written first)
-python -m nvfku providers --resolve         # component versions and hashes
-python -m nvfku backups                     # every journal ever written
-python -m nvfku rollback <journal-id>       # undo one, exactly
+nvfku scan                        # what is installed and what each game supports
+nvfku scan --routable             # only games a route can serve
+nvfku show 1091500                # one game, with per-route viability
+nvfku plan 1091500 a1             # dry-run: exactly what would change
+nvfku install 1091500 a1 --yes    # apply it (a journal is written first)
+nvfku providers --resolve         # component versions and hashes
+nvfku backups                     # every journal ever written
+nvfku rollback <journal-id>       # undo one, exactly
 
-python -m nvfku model --list                # every known build of the model, by digest
-python -m nvfku model --verify <path>       # what a DLL on this machine actually is
-python -m nvfku model --fetch               # download the tested build, digest-checked
-python -m nvfku model --mirror-sync         # keep a verified copy inside the project
+nvfku model --list                # every known build of the model, by digest
+nvfku model --verify <path>       # what a DLL on this machine actually is
+nvfku model --fetch               # download the tested build, digest-checked
+nvfku model --mirror-sync         # keep a verified copy inside the project
 
-python -m nvfku launch-options 1091500                      # show what Steam has now
-python -m nvfku launch-options 1091500 --route a1 --dry-run  # what A1 would write
-python -m nvfku launch-options 1091500 --route a1            # write it (guarded)
-python -m nvfku launch-options 1091500 --clear               # remove the key
+nvfku launch-options 1091500                      # show what Steam has now
+nvfku launch-options 1091500 --route a1 --dry-run  # what A1 would write
+nvfku launch-options 1091500 --route a1            # write it (guarded)
+nvfku launch-options 1091500 --clear               # remove the key
 ```
 
 The Flutter UI drives the same engine as a subprocess, so a plan the UI shows is

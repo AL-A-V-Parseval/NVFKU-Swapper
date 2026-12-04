@@ -1,0 +1,11 @@
+#!/bin/sh
+# Checkout CLI; the packaged launcher uses its adjacent native binary instead.
+set -eu
+root=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
+engine="$root/engine-rs/target/release/nvfku"
+if [ ! -x "$engine" ]; then
+    printf '%s\n' 'nvfku: native backend is not built; run cargo build --manifest-path engine-rs/Cargo.toml --release --locked from the checkout' >&2
+    exit 127
+fi
+export NVFKU_ENGINE="$root"
+exec "$engine" "$@"

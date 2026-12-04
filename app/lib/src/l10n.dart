@@ -336,10 +336,6 @@ const Map<String, String> englishStrings = <String, String>{
   'settings.subtitle':
       'Stored as plain JSON under the engine state directory, so you can read or edit it directly.',
   'settings.readError': 'Could not read the settings',
-  'settings.python': 'Python interpreter',
-  'settings.pythonHint': 'empty uses the project venv, else python3',
-  'settings.pythonHelp':
-      'The engine is a Python process. Set this if it should run under a different interpreter.',
   'settings.steamRoot': 'Steam root',
   'settings.steamRootHint': 'empty uses discovery',
   'settings.steamRootHelp':
@@ -608,9 +604,6 @@ const Map<String, String> chineseStrings = <String, String>{
   'settings.title': '设置',
   'settings.subtitle': '以纯 JSON 保存在引擎状态目录下，你可以直接查看或编辑。',
   'settings.readError': '无法读取设置',
-  'settings.python': 'Python 解释器',
-  'settings.pythonHint': '留空则使用项目 venv，否则用 python3',
-  'settings.pythonHelp': '引擎是一个 Python 进程。需要用别的解释器运行时在这里指定。',
   'settings.steamRoot': 'Steam 根目录',
   'settings.steamRootHint': '留空则自动发现',
   'settings.steamRootHelp':

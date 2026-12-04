@@ -128,7 +128,7 @@ class _HarnessState extends State<_Harness> {
     }
 
     try {
-      say('engine: ${_engine.python}');
+      say('engine: ${_engine.executable}');
       say('version: ${await _engine.version()}');
       final games = await _engine.scan();
       say('games: ${games.length}');

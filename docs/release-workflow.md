@@ -2,10 +2,10 @@
 
 ## Supported baseline
 
-- Engine: Python **3.9+**, Linux, standard library only.
+- Engine: native Rust executable on x86_64 Linux; Python is a build/verification tool and a reference for compatibility tests, not a package runtime dependency.
 - Frontend: Flutter **3.47.5** stable (framework revision `6a19cca56475dbfba1478ee68d7bd0c2ef891da1`), x86_64 Linux and GTK 3.
 - Native glibc floor: **2.34**, raised automatically if the built runner or a bundled library requires newer GLIBC symbols. This is an ABI constraint, not a claim that every distro with glibc 2.34 works.
-- Release manifest records measured GLIBC, GLIBCXX and CXXABI requirements. Debian control includes Python, libc6 and libstdc++6 minimum versions. C++ package version mappings follow [GNU's ABI history](https://gcc.gnu.org/onlinedocs/libstdc++/manual/abi.html); unknown versions fail packaging rather than silently under-declaring the dependency.
+- Release manifest records measured GLIBC, GLIBCXX and CXXABI requirements. Debian control declares native dependencies, including libc6 and libstdc++6 minimum versions. C++ package version mappings follow [GNU's ABI history](https://gcc.gnu.org/onlinedocs/libstdc++/manual/abi.html); unknown versions fail packaging rather than silently under-declaring the dependency.
 - The CI Linux build baseline is Ubuntu 22.04. The workflow is configured, not evidence that a remote run has passed. Clean-distro GUI acceptance remains required before a public release.
 
 ## Local verification
@@ -14,8 +14,9 @@ From the repository root:
 
 ```bash
 source tools/env.sh
-python -m unittest discover -s engine/tests -q
-python -m compileall -q engine/nvfku tools
+(cd engine-rs && cargo fmt --check && NVFKU_TEST_REFERENCE_PYTHON=python3 cargo test --locked)
+(cd engine-rs && cargo clippy --locked --all-targets -- -D warnings && cargo build --locked --release)
+PYTHONPATH="$PWD/engine" python3 -m unittest discover -s engine/tests -q
 git diff --check
 ```
 
@@ -48,9 +49,9 @@ The maintained [release verifier](../tools/verify_release.py) replaces dependenc
 
 - All listed artifact digests; safe filenames and required formats.
 - Temporary extraction (tar/deb ordinary files and directories only; archive links and traversal are rejected).
-- Required payload, proprietary model/cache exclusion, executable modes, metadata and engine source bytes.
+- Required payload, proprietary model/cache exclusion, executable modes, metadata and the native engine digest.
 - Isolated CLI version/settings/backups/missing-journal rollback; all writable state is temporary.
-- Desktop entry validity, declared Debian interpreter/glibc constraints and host native dependency resolution.
+- Desktop entry validity, Debian ABI declarations and host native dependency resolution.
 - Shared source/runtime identity for formats claiming the same build ID.
 
 **Use this tool only on trusted local builds.** AppImage extraction runs its embedded runtime; packaged CLI smoke runs the packaged engine. Checksums are not an authenticity check. There is no GUI launch, actual deb installation, native/FUSE AppImage startup, game operation or model download in this gate.
@@ -67,7 +68,7 @@ Newly recorded game-file backups have integrity metadata, checked before restore
 
 ## Manual release checklist
 
-1. Test a clean supported distro with the packaged interpreter/native dependencies, not only the development checkout.
+1. Test a clean supported distro with the packaged native dependencies, not only the development checkout.
 2. Start the GUI via desktop entry; check GTK title bar, Chinese/English, themes, narrow/short windows, enlarged text and reduced motion.
 3. Check full keyboard navigation, focus/selected semantics, dialog return and a screen reader.
 4. Check chooser/drag-and-drop and AppImage native/FUSE startup.

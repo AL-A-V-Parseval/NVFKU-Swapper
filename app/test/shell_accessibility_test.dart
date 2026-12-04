@@ -228,7 +228,7 @@ void main() {
         tester,
         engine: Engine(
           projectRoot: Directory.systemTemp.path,
-          pythonOverride: '/missing-nvfku-python',
+          engineOverride: '/missing-nvfku-python',
         ),
       );
       expect(find.text('Try again'), findsOneWidget);

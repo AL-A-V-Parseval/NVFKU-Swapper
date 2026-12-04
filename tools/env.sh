@@ -7,7 +7,7 @@
 #   source tools/env.sh
 #
 # After that:
-#   nvfku ...        # engine CLI (runs in .venv)
+#   nvfku ...           # native engine CLI (build with Cargo first)
 #   flutter ...         # pinned SDK
 #   dart ...            # pinned SDK
 
@@ -16,15 +16,8 @@ _DLSS5_ENV_SELF="${BASH_SOURCE[0]:-${(%):-%x}}"
 DLSS5_ROOT="$(cd "$(dirname "$_DLSS5_ENV_SELF")/.." && pwd)"
 export DLSS5_ROOT
 
-# --- Python: project venv, never the system interpreter -------------------
-if [ ! -x "$DLSS5_ROOT/.venv/bin/python" ]; then
-  echo "nvfku: creating project venv" >&2
-  python3 -m venv "$DLSS5_ROOT/.venv"
-fi
-export VIRTUAL_ENV="$DLSS5_ROOT/.venv"
-export PATH="$VIRTUAL_ENV/bin:$PATH"
-export PYTHONPATH="$DLSS5_ROOT/engine${PYTHONPATH:+:$PYTHONPATH}"
-export PYTHONDONTWRITEBYTECODE=1
+# --- Rust CLI: no interpreter or automatic build at launch --------------
+export PATH="$DLSS5_ROOT/tools/bin:$PATH"
 
 # --- Flutter/Dart: pinned SDK + project-local package cache ---------------
 export FLUTTER_ROOT="${FLUTTER_ROOT:-$HOME/.local/opt/flutter}"
@@ -50,15 +43,15 @@ export DLSS5_BUILD_DIR="${DLSS5_BUILD_DIR:-$HOME/.cache/nvfku-build}"
 # --- engine state (journals, backups, download cache) ---------------------
 export DLSS5_STATE_DIR="${DLSS5_STATE_DIR:-$HOME/.local/share/nvfku}"
 
-# --- never inherit a proxy into the tool's own downloads -----------------
-# This machine's Clash proxy at 127.0.0.1:7897 intermittently fails TLS while
-# direct connections to GitHub and Google Storage work, so the engine defaults
-# to direct and callers can opt back in per invocation.
+# --- prefer direct connections for the tool's downloads ------------------
+# The engine tries direct HTTPS first by default and may use an ambient proxy
+# after transient connection failures. Set DLSS5_HTTP_PROXY to a proxy URL to
+# try that proxy first.
 export DLSS5_HTTP_PROXY="${DLSS5_HTTP_PROXY:-direct}"
 
 echo "nvfku env ready"
 echo "  root      $DLSS5_ROOT"
-echo "  python    $(command -v python3) $(python3 -V 2>&1 | cut -d' ' -f2)"
+echo "  engine    $DLSS5_ROOT/engine-rs/target/release/nvfku"
 echo "  flutter   $FLUTTER_ROOT"
 echo "  pub cache $PUB_CACHE"
 echo "  state     $DLSS5_STATE_DIR"

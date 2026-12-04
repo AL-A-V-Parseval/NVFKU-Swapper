@@ -35,6 +35,19 @@ def concurrent_package(out, kind, first_entered, second_entered):
 
 
 class PackagingTest(unittest.TestCase):
+    def setUp(self):
+        build = tempfile.TemporaryDirectory()
+        self.addCleanup(build.cleanup)
+        native = Path(build.name) / 'nvfku'
+        shutil.copy2('/bin/true', native)
+        self.enter_patch('ENGINE_BINARY', native)
+        self.enter_patch('engine_constants', return_value=('0' * 64, 1, 'https://example.invalid/model.zip'))
+
+    def enter_patch(self, name, *args, **kwargs):
+        patcher = patch.object(package, name, *args, **kwargs)
+        self.addCleanup(patcher.stop)
+        patcher.start()
+
     def test_all_with_model_refuses_before_creating_any_artifact(self):
         with tempfile.TemporaryDirectory() as raw:
             def build(out, *, with_model):
@@ -107,9 +120,11 @@ class PackagingTest(unittest.TestCase):
         self.assertRegex(source['revision'], r'^[0-9a-f]{40,64}$')
         self.assertIsInstance(source['dirty'], bool)
         self.assertRegex(source['tree_sha256'], r'^[0-9a-f]{64}$')
-        self.assertEqual(metadata['runtime']['python_min'], '3.9')
+        self.assertEqual(metadata['runtime']['backend'], 'rust')
+        self.assertNotIn('python_min', metadata['runtime'])
+        self.assertEqual(metadata['engine_sha256'], package.sha256_of(package.ENGINE_BINARY))
 
-    def test_deb_declares_python_and_measured_native_runtime_minimum(self):
+    def test_deb_declares_measured_native_runtime_without_python(self):
         with tempfile.TemporaryDirectory() as raw:
             root = Path(raw)
             bundle = root / 'bundle'
@@ -146,7 +161,7 @@ class PackagingTest(unittest.TestCase):
                 offset += 60 + size + size % 2
             with tarfile.open(fileobj=io.BytesIO(members['control.tar.gz'])) as archive:
                 control = archive.extractfile('control').read().decode()
-            self.assertIn('python3 (>= 3.9)', control)
+            self.assertNotIn('python', next(line for line in control.splitlines() if line.startswith('Depends:')))
             self.assertIn('libc6 (>= 2.40)', control)
             self.assertIn('libstdc++6 (>= 13.2.0)', control)
             with tarfile.open(fileobj=io.BytesIO(members['data.tar.gz'])) as archive:

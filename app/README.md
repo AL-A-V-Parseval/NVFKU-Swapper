@@ -6,13 +6,15 @@ The Flutter front end for **NVFKU-Swapper**. The project's README is at
 ## Building
 
 ```bash
-export PUB_CACHE=../.pub-cache          # keeps packages out of $HOME
+source ../tools/env.sh
+cargo build --manifest-path ../engine-rs/Cargo.toml --release --locked
+flutter pub get
 flutter build linux --release
 ```
 
 The bundle lands in `build/linux/x64/release/bundle/`. Run it with
-`NVFKU_ENGINE` pointing at the checkout root, or it will look for `engine/nvfku`
-by walking up from its own executable:
+`NVFKU_ENGINE` pointing at the checkout root. The app launches the Rust binary
+at `engine-rs/target/release/nvfku`; Linux packages ship a sibling `nvfku-engine`:
 
 ```bash
 NVFKU_ENGINE=$(cd .. && pwd) ./build/linux/x64/release/bundle/nvfku_ui
@@ -21,13 +23,11 @@ NVFKU_ENGINE=$(cd .. && pwd) ./build/linux/x64/release/bundle/nvfku_ui
 ## Tests
 
 ```bash
-flutter test                            # 59 tests
-flutter analyze                         # must stay at 0 errors
+flutter test
+flutter analyze
 ```
 
-`NVFKU_ENGINE` is read by `test/engine_language_test.dart`; without it, that file
-skips rather than fails, so the engine contract is checked where a checkout is
-available and not assumed where it is not.
+Build the release backend before running integration tests. These tests use temporary state and synthetic games.
 
 ## Layout
 
@@ -35,7 +35,7 @@ available and not assumed where it is not.
 |---|---|
 | `lib/src/app.dart` | the shell: sidebar, status bar, view switching |
 | `lib/src/design.dart` | type scale, colours, motion. Every value is deliberate |
-| `lib/src/engine.dart` | the whole boundary to Python — subprocesses and JSON |
+| `lib/src/engine.dart` | the boundary to Rust — subprocesses and JSON |
 | `lib/src/models.dart` | the engine's documents as Dart types |
 | `lib/src/l10n.dart` | English and Chinese, side by side, one map each |
 | `lib/src/*_view.dart` | one file per page |

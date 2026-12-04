@@ -8,7 +8,7 @@ import 'package:nvfku_ui/src/models.dart';
 
 class _EventEngine extends Engine {
   _EventEngine(this.events, {String? root, String? command})
-      : super(projectRoot: root ?? '/nonexistent', pythonOverride: command);
+      : super(projectRoot: root ?? '/nonexistent', engineOverride: command);
   final StreamController<InstallEvent> events;
 
   @override
@@ -44,7 +44,7 @@ esac
 ''');
   final chmod = await Process.run('chmod', ['+x', command.path]);
   expect(chmod.exitCode, 0);
-  return Engine(projectRoot: root.path, pythonOverride: command.path,
+  return Engine(projectRoot: root.path, engineOverride: command.path,
       stateDir: '${root.path}/state');
 }
 
@@ -125,7 +125,7 @@ esac
 ''');
     final chmod = await Process.run('chmod', ['+x', command.path]);
     expect(chmod.exitCode, 0);
-    final engine = Engine(projectRoot: root.path, pythonOverride: command.path,
+    final engine = Engine(projectRoot: root.path, engineOverride: command.path,
         stateDir: '${root.path}/state');
     engine.startInstallation(gameKey: 'test', route: 'a1');
     final task = engine.installationFor('test', 'a1');
@@ -156,7 +156,7 @@ printf '%s\\n' '[{"id":"txn-1","route":"a1","game_dir":"/test","operations":2,"f
 ''');
     final chmod = await Process.run('chmod', ['+x', command.path]);
     expect(chmod.exitCode, 0);
-    final engine = Engine(projectRoot: root.path, pythonOverride: command.path,
+    final engine = Engine(projectRoot: root.path, engineOverride: command.path,
         stateDir: '${root.path}/state');
     final entries = await engine.backups();
     expect(entries.single.live, isFalse);
@@ -181,7 +181,7 @@ esac
 ''');
       final chmod = await Process.run('chmod', ['+x', command.path]);
       expect(chmod.exitCode, 0);
-      final engine = Engine(projectRoot: root.path, pythonOverride: command.path,
+      final engine = Engine(projectRoot: root.path, engineOverride: command.path,
           stateDir: '${root.path}/state');
       engine.startInstallation(gameKey: 'test', route: 'a1');
       final task = engine.installationFor('test', 'a1');
@@ -236,7 +236,7 @@ esac
     final root = await Directory.systemTemp.createTemp('nvfku-ui-startup-');
     addTearDown(() => root.delete(recursive: true));
     final engine = Engine(projectRoot: root.path,
-        pythonOverride: '${root.path}/missing-engine', stateDir: '${root.path}/state');
+        engineOverride: '${root.path}/missing-engine', stateDir: '${root.path}/state');
     await expectLater(engine.rollback('txn-1'), throwsA(isA<EngineException>()));
     expect(engine.revision.value, 1);
   });

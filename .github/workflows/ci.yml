@@ -36,9 +36,7 @@ jobs:
   flutter-and-packages:
     runs-on: ubuntu-22.04
     env:
-      PYTHONPATH: ${{ github.workspace }}/engine
       NVFKU_ENGINE: ${{ github.workspace }}
-      PYTHONDONTWRITEBYTECODE: '1'
       PUB_CACHE: ${{ github.workspace }}/.pub-cache
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +52,14 @@ jobs:
           flutter-version: '3.47.5'
           channel: stable
           cache: true
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Rust backend regressions and release build
+        working-directory: engine-rs
+        env:
+          NVFKU_TEST_REFERENCE_PYTHON: python3
+        run: |
+          cargo test --locked
+          cargo build --locked --release
       - name: Flutter regressions, analysis and release build
         working-directory: app
         run: |

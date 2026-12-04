@@ -42,16 +42,15 @@ class EngineException implements Exception {
   String toString() => message;
 }
 
-/// Locates and runs `python -m nvfku`.
+/// Locates and runs the native `nvfku-engine` executable.
 class Engine implements EngineLike {
-  Engine({String? projectRoot, String? pythonOverride, String? stateDir})
-    : projectRoot = projectRoot ?? _defaultProjectRoot(),
-      _pythonOverride = pythonOverride,
+  Engine({String? projectRoot, String? engineOverride, String? stateDir})
+    : _projectRoot = projectRoot,
+      _engineOverride = engineOverride,
       _stateDir = stateDir;
 
-  /// The checkout root, i.e. the directory containing `engine/`.
-  final String projectRoot;
-  final String? _pythonOverride;
+  final String? _projectRoot;
+  final String? _engineOverride;
 
   /// An alternate state directory, passed through as `--state-dir`.
   ///
@@ -61,7 +60,7 @@ class Engine implements EngineLike {
   /// on persistence without touching the user's settings.
   final String? _stateDir;
 
-  String? _resolvedPython;
+  String? _resolvedEngine;
   final Map<(String, String), InstallTask> _installations = {};
   final ValueNotifier<int> _revision = ValueNotifier(0);
 
@@ -99,61 +98,35 @@ class Engine implements EngineLike {
     );
   }
 
-  /// Walks up from the executable looking for `engine/nvfku`. A build run
-  /// from the project directory finds the checkout; an installed build relies
-  /// on `NVFKU_ENGINE`.
-  ///
-  /// The walk goes to the filesystem root rather than stopping at a fixed depth.
-  /// A depth was tried first and was wrong: `app/build/linux/x64/release/bundle` is
-  /// **seven** levels below the checkout root, so a limit of six examined the bundle
-  /// and five of its ancestors, never reached the root, and fell back to
-  /// `Directory.current` — which then looked for the engine beside the executable.
-  /// The symptom was `/usr/bin/python3: No module named nvfku` in a window that had
-  /// otherwise started perfectly. There is no depth that is obviously right, and the
-  /// check is one `stat` per level, so it simply keeps going.
-  static String _defaultProjectRoot() {
-    final fromEnv = Platform.environment['NVFKU_ENGINE'];
-    if (fromEnv != null && fromEnv.isNotEmpty) return fromEnv;
-    var dir = File(Platform.resolvedExecutable).parent;
+  /// Locate the native binary without searching PATH or falling back to Python.
+  String get executable {
+    final cached = _resolvedEngine;
+    if (cached != null) return cached;
+    final override = _engineOverride ?? Platform.environment['NVFKU_ENGINE_BIN'];
+    if (override != null && override.isNotEmpty) {
+      return _resolvedEngine = File(override).absolute.path;
+    }
+    final guiDir = File(Platform.resolvedExecutable).parent;
+    final packaged = '${guiDir.path}/nvfku-engine';
+    final root = _projectRoot;
+    if (root != null) {
+      return _resolvedEngine = '${Directory(root).absolute.path}/engine-rs/target/release/nvfku';
+    }
+    if (File(packaged).existsSync()) return _resolvedEngine = packaged;
+    final checkout = Platform.environment['NVFKU_ENGINE'];
+    if (checkout != null && checkout.isNotEmpty) {
+      return _resolvedEngine = '${Directory(checkout).absolute.path}/engine-rs/target/release/nvfku';
+    }
+    var dir = guiDir;
     while (true) {
-      if (Directory('${dir.path}/engine/nvfku').existsSync()) {
-        return dir.path;
+      if (File('${dir.path}/engine-rs/Cargo.toml').existsSync()) {
+        return _resolvedEngine = '${dir.path}/engine-rs/target/release/nvfku';
       }
       final parent = dir.parent;
-      if (parent.path == dir.path) break;
+      if (parent.path == dir.path) return _resolvedEngine = packaged;
       dir = parent;
     }
-    return Directory.current.path;
   }
-
-  /// The project venv if it exists, else the system interpreter.
-  ///
-  /// The venv is preferred because `tools/env.sh` creates it and the engine is
-  /// developed against it; a system Python is a working fallback since the
-  /// engine is standard-library only.
-  String get python {
-    final cached = _resolvedPython;
-    if (cached != null) return cached;
-    final override = _pythonOverride;
-    if (override != null && override.isNotEmpty) {
-      return _resolvedPython = override;
-    }
-    final venv = File('$projectRoot/.venv/bin/python');
-    if (venv.existsSync()) {
-      // Canonicalised on purpose: an unresolved path containing ".." makes
-      // CPython warn "Unexpected value in sys.prefix" on every interpreter
-      // start, which would pollute the engine's stderr -- the stream the UI
-      // shows as progress narration.
-      return _resolvedPython = venv.resolveSymbolicLinksSync();
-    }
-    return _resolvedPython = 'python3';
-  }
-
-  Map<String, String> get _environment => {
-    ...Platform.environment,
-    'PYTHONPATH': '$projectRoot/engine',
-    'PYTHONDONTWRITEBYTECODE': '1',
-  };
 
   /// The language the engine should produce user-facing text in.
   ///
@@ -168,10 +141,9 @@ class Engine implements EngineLike {
   Future<ProcessResult> _run(List<String> arguments) async {
     try {
       return await Process.run(
-        python,
+        executable,
         arguments,
-        workingDirectory: projectRoot,
-        environment: _environment,
+        workingDirectory: _projectRoot,
       );
     } on ProcessException catch (error) {
       throw EngineException(
@@ -204,8 +176,6 @@ class Engine implements EngineLike {
   /// Runs a command to completion and decodes its JSON stdout.
   Future<dynamic> _json(List<String> arguments) async {
     final result = await _run([
-      '-m',
-      'nvfku',
       '--json',
       if (_stateDir != null) ...['--state-dir', _stateDir],
       ...arguments,
@@ -264,7 +234,7 @@ class Engine implements EngineLike {
   /// it prints a bare line rather than a JSON document and cannot go through
   /// `_json`.
   Future<String> version() async {
-    final result = await _run(['-m', 'nvfku', '--version']);
+    final result = await _run(['--version']);
     final text = (result.stdout as String).trim();
     if (text.isEmpty) {
       throw EngineException(
@@ -515,8 +485,6 @@ class Engine implements EngineLike {
     bool verifyUpstream = true,
   }) {
     final args = <String>[
-      '-m',
-      'nvfku',
       '--json',
       '--language',
       textLanguage,
@@ -547,10 +515,9 @@ class Engine implements EngineLike {
         late final Process process;
         try {
           process = await Process.start(
-            python,
+            executable,
             args,
-            workingDirectory: projectRoot,
-            environment: _environment,
+            workingDirectory: _projectRoot,
           );
         } on ProcessException catch (error) {
           emit(InstallEvent(phase: 'failed', message: error.message));

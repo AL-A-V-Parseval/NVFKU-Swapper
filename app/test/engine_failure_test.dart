@@ -15,7 +15,7 @@ void main() {
       expect((await Process.run('chmod', ['+x', executable.path])).exitCode, 0);
       final engine = Engine(
         projectRoot: dir.path,
-        pythonOverride: executable.path,
+        engineOverride: executable.path,
       );
       final events = await engine
           .install(gameKey: 'fixture', route: 'a1')
@@ -28,7 +28,7 @@ void main() {
   test('queries expose startup failures as EngineException', () async {
     final engine = Engine(
       projectRoot: Directory.systemTemp.path,
-      pythonOverride: '/missing-nvfku-python',
+      engineOverride: '/missing-nvfku-python',
     );
     for (final query in <Future<dynamic> Function()>[
       engine.version,
@@ -50,7 +50,7 @@ void main() {
     expect((await Process.run('chmod', ['+x', executable.path])).exitCode, 0);
     final engine = Engine(
       projectRoot: dir.path,
-      pythonOverride: executable.path,
+      engineOverride: executable.path,
     );
     await expectLater(engine.scan(), throwsA(isA<EngineException>()));
   });
@@ -68,7 +68,7 @@ void main() {
       expect(result.exitCode, 0);
       final engine = Engine(
         projectRoot: dir.path,
-        pythonOverride: executable.path,
+        engineOverride: executable.path,
       );
       for (final document in ['null', '42', '"text"', '[42]']) {
         await executable.writeAsString(

@@ -14,6 +14,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -102,8 +103,7 @@ def ar_members(path):
 
 
 def check_payload(payload, source_root, label):
-    for name in ('engine/nvfku/__main__.py', 'engine/nvfku/journal.py',
-                 'engine/nvfku/route/transaction.py', 'app/nvfku_ui', 'nvfku',
+    for name in ('app/nvfku-engine', 'app/nvfku_ui', 'nvfku',
                  'nvfku-cli', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'RELEASE.json'):
         require((payload / name).is_file(), f'{label}: missing {name}')
     manifest = json.loads((payload / 'RELEASE.json').read_text())
@@ -117,22 +117,31 @@ def check_payload(payload, source_root, label):
     require(isinstance(provenance.get('dirty'), bool), f'{label}: unknown worktree state')
     require(re.fullmatch(r'[0-9a-f]{64}', provenance.get('tree_sha256') or ''),
             f'{label}: missing source tree fingerprint')
-    require(manifest.get('runtime', {}).get('python_min') == '3.9', f'{label}: unexpected Python floor')
+    runtime = manifest.get('runtime', {})
+    require(runtime.get('backend') == 'rust' and 'python_min' not in runtime,
+            f'{label}: not a native Rust runtime')
     for path in payload.rglob('*'):
-        require(path.name not in {'nvngx_dlssnr.dll', '__pycache__'}, f'{label}: excluded file {path}')
-    for source in (source_root / 'engine/nvfku').rglob('*.py'):
-        target = payload / 'engine/nvfku' / source.relative_to(source_root / 'engine/nvfku')
-        require(target.is_file() and target.read_bytes() == source.read_bytes(),
-                f'{label}: source bytes differ: {target.name}')
-    for name in ('nvfku', 'nvfku-cli', 'app/nvfku_ui'):
+        require(path.name not in {'nvngx_dlssnr.dll', '__pycache__'}
+                and path.suffix not in {'.py', '.pyc'}, f'{label}: excluded file {path}')
+    native = payload / 'app/nvfku-engine'
+    reference = source_root / 'engine-rs/target/release/nvfku'
+    with native.open('rb') as handle:
+        require(handle.read(4) == b'\x7fELF', f'{label}: backend is not ELF')
+    require(reference.is_file() and sha256(reference) == sha256(native) == manifest.get('engine_sha256'),
+            f'{label}: backend digest differs from release build or manifest')
+    for name in ('nvfku', 'nvfku-cli', 'app/nvfku_ui', 'app/nvfku-engine'):
         require(os.access(payload / name, os.X_OK), f'{label}: not executable: {name}')
     with tempfile.TemporaryDirectory(prefix='nvfku-smoke-') as raw:
         home = Path(raw) / 'home'
         home.mkdir()
         env = {**os.environ, 'HOME': str(home), 'XDG_DATA_HOME': str(home / 'data'),
                'XDG_CONFIG_HOME': str(home / 'config'), 'XDG_CACHE_HOME': str(home / 'cache'),
-               'PYTHONDONTWRITEBYTECODE': '1'}
-        env.pop('PYTHONPATH', None)
+               'PATH': str(home / 'bin')}
+        # Supply only the launcher utility; no Python interpreter on PATH.
+        (home / 'bin').mkdir()
+        (home / 'bin/dirname').symlink_to(shutil.which('dirname'))
+        for key in ('PYTHONPATH', 'NVFKU_ENGINE', 'NVFKU_ENGINE_BIN'):
+            env.pop(key, None)
         for arguments, code in ((['--version'], 0), (['--json', 'settings'], 0),
                                 (['--json', 'backups'], 0),
                                 (['--json', 'rollback', 'missing-acceptance-journal'], 1)):
@@ -154,7 +163,7 @@ def desktop(path):
 
 
 def native_links(bundle):
-    for binary in (bundle / 'nvfku_ui', *sorted((bundle / 'lib').glob('*.so'))):
+    for binary in (bundle / 'nvfku_ui', bundle / 'nvfku-engine', *sorted((bundle / 'lib').glob('*.so'))):
         result = subprocess.run(['ldd', str(binary)], capture_output=True, text=True, check=True)
         require('not found' not in result.stdout, f'unresolved native dependency: {binary}: {result.stdout}')
     print('Native dependencies resolve on this host (not a cross-distribution guarantee)')
@@ -188,7 +197,7 @@ def verify(out, source_root, required_formats):
                 desktop(appdir / 'nvfku-swapper.desktop')
                 payload = appdir / 'usr/lib/nvfku'
             manifest = check_payload(payload, source_root, artifact.name)
-            identity = (manifest['source_provenance'], manifest['runtime'])
+            identity = (manifest['source_provenance'], manifest['runtime'], manifest['engine_sha256'])
             build_id = manifest['build_id']
             require(build_id not in identities or identities[build_id] == identity,
                     f'inconsistent source/runtime for build {build_id}')
@@ -196,7 +205,8 @@ def verify(out, source_root, required_formats):
             if kind == 'deb':
                 with tarfile.open(fileobj=io.BytesIO(members['control.tar.gz'])) as archive:
                     control = archive.extractfile('control').read().decode()
-                require('python3 (>= 3.9)' in control, 'Debian Python constraint missing')
+                depends = next(line for line in control.splitlines() if line.startswith('Depends:'))
+                require('python' not in depends, 'Debian package still depends on Python')
                 require(f"libc6 (>= {manifest['runtime']['glibc_min']})" in control,
                         'Debian glibc constraint missing')
                 require('libstdc++6' in control, 'Debian C++ dependency missing')

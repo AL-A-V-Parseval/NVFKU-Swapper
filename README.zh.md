@@ -28,41 +28,29 @@
 ## 目录结构
 
 ```
-engine/                 纯 Python，只用标准库，不依赖 GUI
-  nvfku/
-    paths.py            文件系统层；原子写入，正确处理符号链接
-    pe.py               手写的 PE 读取器（位数、导入表、字符串）
-    steam.py            Steam 库发现，API/位数/DLSS 检测
-    journal.py          事务式文件日志，可精确回滚
-    providers.py        上游 release 解析 + 哈希钉定
-    model.py            定位 nvngx_dlssnr.dll 并按摘要分类
-    anticheat.py        基于证据的反作弊检测
-    plan.py             RoutePlan/Action/Check 词汇表（dry-run 就是安装器的前半段）
-    route/
-      a1_bridge.py      ReShade + dlss5-bridge + addon-dlssnr-linux
-      a2_optiscaler.py  OptiScaler DLSS-NR（DLL 代理）
-    __main__.py         命令行
-  tests/                隔离回归测试，标准库 unittest
-app/                    Flutter 界面（只用 Flutter SDK，无第三方包）
-tools/env.sh            隔离：项目 venv + 钉定的 SDK + 本地 pub 缓存
+engine-rs/              Rust 命令行与运行时后端：游戏扫描、预览、安装和回滚
+engine/                 旧 Python 后端，仅作行为参考和隔离兼容性测试
+app/                    Flutter 桌面界面
+tools/env.sh            将原生 CLI 加入 PATH，配置 Flutter SDK 和项目内 pub 缓存
 tools/install_desktop.py  为源码目录创建菜单入口，写入用户级 XDG 目录
 ```
 
 ## 隔离
 
-不往系统 Python 里装任何东西，不污染 `~/.pub-cache`，也不需要 root：
+命令行和 Flutter 界面运行时不需要 Python。Python 仅用于开发工具和兼容性测试。安装 Rust 和 Flutter 工具链后，从源码根目录执行：
 
 ```sh
-source tools/env.sh        # 项目 .venv、钉定的 Flutter SDK、本地 pub 缓存、本地 CMake
-nvfku scan                 # 引擎命令行
-flutter build linux        # 界面
+source tools/env.sh
+cargo build --manifest-path engine-rs/Cargo.toml --release --locked
+nvfku scan
+(cd app && flutter pub get && flutter build linux --release)
 ```
 
 工具链缓存放在被 Git 忽略的项目目录或用户本地目录中，引擎状态单独保存：
 
 | 什么 | 在哪 | 为什么放那 |
 | --- | --- | --- |
-| Python venv | `<项目>/.venv` | 系统 Python 保持不变 |
+| Rust 构建产物 | `<项目>/engine-rs/target` | 不纳入 Git |
 | Flutter SDK 3.47.5 | `~/.local/opt/flutter` | 不装系统包，版本钉定 |
 | pub 缓存 | `<项目>/.pub-cache` | `~/.pub-cache` 保持干净 |
 | CMake 4.2.0 | `~/.local/opt/cmake` | Flutter 的 Linux 构建需要 CMake，而 CachyOS 基础安装没有，否则就得 `sudo pacman -S cmake` |
@@ -86,24 +74,24 @@ python3 tools/install_desktop.py --uninstall
 ## 用法
 
 ```sh
-python -m nvfku scan                        # 装了什么，每个游戏支持什么
-python -m nvfku scan --routable             # 只列有路线能服务的游戏
-python -m nvfku show 1091500                # 单个游戏，含每条路线的可用性
-python -m nvfku plan 1091500 a1             # dry-run：精确列出会改动什么
-python -m nvfku install 1091500 a1 --yes    # 实际执行（先写日志）
-python -m nvfku providers --resolve         # 组件版本与哈希
-python -m nvfku backups                     # 所有写过的日志
-python -m nvfku rollback <journal-id>       # 精确撤销其中一条
+nvfku scan                        # 装了什么，每个游戏支持什么
+nvfku scan --routable             # 只列有路线能服务的游戏
+nvfku show 1091500                # 单个游戏，含每条路线的可用性
+nvfku plan 1091500 a1             # dry-run：精确列出会改动什么
+nvfku install 1091500 a1 --yes    # 实际执行（先写日志）
+nvfku providers --resolve         # 组件版本与哈希
+nvfku backups                     # 所有写过的日志
+nvfku rollback <journal-id>       # 精确撤销其中一条
 
-python -m nvfku model --list                # 所有已知的模型 build 及其摘要
-python -m nvfku model --verify <path>       # 本机上某个 DLL 到底是什么
-python -m nvfku model --fetch               # 下载实测稳定版，校验摘要
-python -m nvfku model --mirror-sync         # 在项目内保留一份已校验的副本
+nvfku model --list                # 所有已知的模型 build 及其摘要
+nvfku model --verify <path>       # 本机上某个 DLL 到底是什么
+nvfku model --fetch               # 下载实测稳定版，校验摘要
+nvfku model --mirror-sync         # 在项目内保留一份已校验的副本
 
-python -m nvfku launch-options 1091500                      # 看 Steam 当前的值
-python -m nvfku launch-options 1091500 --route a1 --dry-run  # A1 会写入什么
-python -m nvfku launch-options 1091500 --route a1            # 写入（有防护）
-python -m nvfku launch-options 1091500 --clear               # 移除该键
+nvfku launch-options 1091500                      # 看 Steam 当前的值
+nvfku launch-options 1091500 --route a1 --dry-run  # A1 会写入什么
+nvfku launch-options 1091500 --route a1            # 写入（有防护）
+nvfku launch-options 1091500 --clear               # 移除该键
 ```
 
 Flutter 界面以子进程方式驱动同一个引擎，所以界面上显示的 plan 就是命令行会打印的
